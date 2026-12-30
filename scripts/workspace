@@ -1,0 +1,344 @@
+#!/usr/bin/env python3
+"""Manage the Clip Insights checkouts recorded as submodules of this workspace."""
+import argparse
+import os
+import re
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import NamedTuple, Optional
+
+ROOT = Path(__file__).resolve().parents[1]
+FACTORY = "engineering-factory"
+FRONTENDS = ("web-app", "main-site", "chrome-extension")
+PROFILES = {
+    "full": (FACTORY, "backend", *FRONTENDS),
+    "frontend": (FACTORY, *FRONTENDS),
+    "backend": (FACTORY, "backend"),
+    **{name: (FACTORY, name) for name in FRONTENDS},
+}
+MAIN = "refs/remotes/origin/main"
+IN_PROGRESS = ("rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG")
+# A Git hook exports these for its own repository. Inherited, they would redirect every child command.
+HOOK_VARIABLES = {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"}
+ENV = {key: value for key, value in os.environ.items() if key not in HOOK_VARIABLES}
+ENV["GIT_OPTIONAL_LOCKS"] = "0"
+
+
+class Checkout(NamedTuple):
+    name: str
+    pin: str
+    head: Optional[str] = None
+    branch: Optional[str] = None
+    problem: Optional[str] = None
+
+
+def run_git(repo, *args):
+    return subprocess.run(["git", "-C", str(repo), *args], env=ENV, stdout=subprocess.PIPE,
+                          stderr=subprocess.PIPE, encoding="utf-8", errors="replace")
+
+
+def git(repo, *args):
+    result = run_git(repo, *args)
+    if result.returncode:
+        # Remote URLs can carry credentials.
+        reason = re.sub(r"\w+://\S+", "<url>", result.stderr.strip())
+        raise SystemExit(f"git {args[0]} failed in {Path(repo).name}\n{reason}")
+    return result.stdout.strip()
+
+
+def git_ok(repo, *args):
+    return run_git(repo, *args).returncode == 0
+
+
+def is_ancestor(repo, older, newer):
+    code = run_git(repo, "merge-base", "--is-ancestor", older, newer).returncode
+    if code not in (0, 1):
+        raise SystemExit(f"Cannot compare {older[:9]} with {newer[:9]} in {repo.name}")
+    return code == 0
+
+
+def fetch_commit(repo, sha):
+    commit = sha + "^{commit}"
+    if git_ok(repo, "cat-file", "-e", commit):
+        return
+    print(f"{repo.name}: fetching {sha[:9]}")
+    git(repo, "fetch", "--quiet", "--no-recurse-submodules", "origin")
+    if not git_ok(repo, "cat-file", "-e", commit):
+        git(repo, "fetch", "--quiet", "--no-recurse-submodules", "origin", sha)
+
+
+def select(explicit):
+    saved = run_git(ROOT, "config", "--local", "--get", "workspace.profile").stdout.strip()
+    profile = explicit or saved or "full"
+    if profile not in PROFILES:
+        raise SystemExit(f"Unknown profile {profile!r}. Choose one of: {', '.join(PROFILES)}")
+    print(f"Profile {profile} ({'requested' if explicit else 'saved' if saved else 'default'})")
+    return profile
+
+
+def recorded_pins(names):
+    """Read the selected gitlinks from the index."""
+    pins = {}
+    for line in git(ROOT, "ls-files", "--stage", "--", *names).splitlines():
+        meta, path = line.split("\t", 1)
+        mode, sha, stage = meta.split()
+        if mode == "160000" and stage == "0":
+            pins[path] = sha
+    for name in names:
+        registered = run_git(ROOT, "config", "--file", ".gitmodules", "--get", f"submodule.{name}.path").stdout.strip()
+        if name not in pins or registered != name:
+            raise SystemExit(f"{name} is not recorded as one resolved submodule in the index and .gitmodules")
+    return pins
+
+
+def has_no_checked_out_files(repo, git_dir):
+    return not (git_dir / "index").exists() and [path.name for path in repo.iterdir()] == [".git"]
+
+
+def inspect(name, pin):
+    repo = ROOT / name
+    if repo.is_symlink():
+        return Checkout(name, pin, problem="is a symlink")
+    if not (repo / ".git").exists():
+        occupied = repo.exists() and (not repo.is_dir() or any(repo.iterdir()))
+        return Checkout(name, pin, problem="exists but is not a Git checkout" if occupied else None)
+    # With a damaged .git directory, Git walks up and would silently act on this workspace instead.
+    if not os.path.samefile(git(repo, "rev-parse", "--show-toplevel"), repo):
+        return Checkout(name, pin, problem="has a damaged .git directory")
+    git_dir = Path(git(repo, "rev-parse", "--absolute-git-dir"))
+    if has_no_checked_out_files(repo, git_dir):
+        return Checkout(name, pin)
+    problem = None
+    if git(repo, "status", "--porcelain", "--untracked-files=normal"):
+        problem = "has uncommitted changes"
+    if any((git_dir / marker).exists() for marker in IN_PROGRESS):
+        problem = "has a Git operation in progress"
+    return Checkout(
+        name, pin,
+        run_git(repo, "rev-parse", "--verify", "--quiet", "HEAD^{commit}").stdout.strip() or None,
+        run_git(repo, "symbolic-ref", "--quiet", "--short", "HEAD").stdout.strip() or None,
+        problem,
+    )
+
+
+def pins_of(checkouts):
+    return {checkout.name: checkout.pin for checkout in checkouts}
+
+
+def blocker(checkout, target):
+    if checkout.problem or checkout.head in (None, target):
+        return checkout.problem
+    if checkout.branch:
+        return f"is on branch {checkout.branch} at {checkout.head[:9]}, not at {target[:9]}"
+    published = git(ROOT / checkout.name, "for-each-ref", "--count=1", "--contains", checkout.head)
+    if not published and not git(ROOT, "log", "--all", "-1", "--format=%H", f"--find-object={checkout.head}"):
+        return f"is detached at {checkout.head[:9]}, which no branch contains"
+    return None
+
+
+def collision(checkout, target):
+    if checkout.head in (None, target):
+        return None
+    repo = ROOT / checkout.name
+    fetch_commit(repo, target)
+    added = git(repo, "diff-tree", "-r", "-z", "--name-only", "--no-renames", "--diff-filter=A", checkout.head, target)
+    paths = [Path(path) for path in added.split("\0") if path]
+    # An ignored file named like a new directory blocks the switch as well.
+    parents = {parent for path in paths for parent in path.parents if parent.name}
+    existing = [str(path) for path in paths if os.path.lexists(repo / path)]
+    existing += [str(path) for path in parents if os.path.lexists(repo / path)
+                 and ((repo / path).is_symlink() or not (repo / path).is_dir())]
+    local = existing and git(repo, "--literal-pathspecs", "ls-files", "-z", "--others", "--", *existing)
+    return f"has ignored files that {target[:9]} tracks: {', '.join(local.split(chr(0))[:-1])}" if local else None
+
+
+def preflight(checkouts, targets, check=blocker):
+    blocked = [(checkout.name, check(checkout, targets[checkout.name])) for checkout in checkouts]
+    blocked = [f"  {name} {reason}" for name, reason in blocked if reason]
+    if blocked:
+        raise SystemExit("\n".join(["No checkout was moved. Resolve these first:", *blocked]))
+
+
+def move(checkouts, targets):
+    preflight(checkouts, targets, collision)
+    # Fetching and cloning take time, so look again for work that started meanwhile.
+    checkouts = [inspect(checkout.name, checkout.pin) for checkout in checkouts]
+    preflight(checkouts, targets)
+    for checkout in checkouts:
+        target = targets[checkout.name]
+        if checkout.head != target:
+            git(ROOT / checkout.name, "switch", "--quiet", "--detach", "--no-overwrite-ignore", target)
+            print(f"{checkout.name}: {(checkout.head or 'empty')[:9]} -> {target[:9]}")
+
+
+def restore(checkouts):
+    present = [checkout for checkout in checkouts if (ROOT / checkout.name / ".git").exists()]
+    for checkout in checkouts:
+        if checkout not in present:
+            print(f"{checkout.name}: cloning at {checkout.pin[:9]}")
+            git(ROOT, "submodule", "update", "--init", "--checkout", "--", checkout.name)
+    for checkout in present:
+        fetch_commit(ROOT / checkout.name, checkout.pin)
+    move(present, pins_of(present))
+    for checkout in checkouts:
+        if inspect(checkout.name, checkout.pin).head != checkout.pin:
+            raise SystemExit(f"{checkout.name} did not reach its recorded pin {checkout.pin[:9]}")
+    print(f"{len(checkouts)} checkouts at their recorded pins")
+
+
+def run_step(name, *command):
+    print(f"{name}: {' '.join(command)}")
+    try:
+        code = subprocess.run(command, cwd=ROOT / name, env=ENV).returncode
+    except OSError as error:
+        code = error.strerror
+    if code:
+        raise SystemExit(f"{name}: {command[0]} failed ({code}). Fix it and rerun make setup, or make doctor to check tools.")
+
+
+def setup(profile, checkouts, deps):
+    preflight(checkouts, pins_of(checkouts))
+    restore(checkouts)
+    git(ROOT, "config", "--local", "workspace.profile", profile)
+    if not deps:
+        print("Skipped dependency installation")
+        return
+    run_step(FACTORY, "uv", "sync", "--locked")
+    for checkout in checkouts:
+        if checkout.name != FACTORY:
+            run_step(checkout.name, "./scripts/bootstrap")
+
+
+def sync(checkouts):
+    preflight(checkouts, pins_of(checkouts))
+    restore(checkouts)
+
+
+def update(checkouts, accepted):
+    missing = [checkout.name for checkout in checkouts if not checkout.head and not checkout.problem]
+    if missing:
+        raise SystemExit(f"Not checked out: {', '.join(missing)}. Run make sync first.")
+    preflight(checkouts, {checkout.name: checkout.head for checkout in checkouts})
+    unknown = set(accepted) - {checkout.name for checkout in checkouts}
+    if unknown:
+        raise SystemExit(f"Not in this profile: {', '.join(sorted(unknown))}")
+    targets, diverged = {}, []
+    for checkout in checkouts:
+        repo = ROOT / checkout.name
+        fetch_commit(repo, checkout.pin)
+        git(repo, "fetch", "--quiet", "--no-recurse-submodules", "origin", f"+refs/heads/main:{MAIN}")
+        target = git(repo, "rev-parse", "--verify", MAIN)
+        if target != checkout.pin and is_ancestor(repo, target, checkout.pin):
+            print(f"{checkout.name}: origin/main is behind the recorded pin, keeping {checkout.pin[:9]}")
+            target = checkout.pin
+        elif checkout.name not in accepted and not is_ancestor(repo, checkout.pin, target):
+            diverged.append(f"  {checkout.name} {checkout.pin[:9]} is not in origin/main at {target[:9]}")
+        targets[checkout.name] = target
+    if diverged:
+        raise SystemExit("\n".join([
+            "No checkout was moved. These pins have commits that origin/main lacks:", *diverged,
+            "Merge their pull requests first. If they were squashed or rebased, rerun with ACCEPT='name ...'."]))
+    preflight(checkouts, targets)
+    move(checkouts, targets)
+    changed = [checkout for checkout in checkouts if checkout.pin != targets[checkout.name]]
+    for checkout in changed:
+        target = targets[checkout.name]
+        git(ROOT, "update-index", "--cacheinfo", f"160000,{target},{checkout.name}")
+        print(f"{checkout.name}: staged {checkout.pin[:9]} -> {target[:9]}")
+    print("Review with git diff --cached --submodule, then commit." if changed else "No newer revisions to stage")
+
+
+def describe(checkout):
+    if not checkout.head:
+        return checkout.problem or "not checked out"
+    place = "at pin" if checkout.head == checkout.pin else f"differs from pin {checkout.pin[:9]}"
+    return ", ".join(filter(None, [
+        f"{checkout.head[:9]} {place}", f"branch {checkout.branch}" if checkout.branch else "detached", checkout.problem,
+    ]))
+
+
+def status(checkouts):
+    for checkout in checkouts:
+        print(f"  {checkout.name:<20} {describe(checkout)}")
+    selected = {checkout.name for checkout in checkouts}
+    for name in PROFILES["full"]:
+        if name not in selected and (ROOT / name / ".git").exists():
+            print(f"  {name:<20} present, outside this profile")
+
+
+def failure_reason(command, cwd=ROOT):
+    try:
+        result = subprocess.run(command, cwd=cwd, env=ENV, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                encoding="utf-8", errors="replace", timeout=30)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return str(error)
+    return (result.stdout.strip().splitlines() or ["failed"])[-1] if result.returncode else None
+
+
+def doctor(checkouts):
+    results = {"uv": None if shutil.which("uv") else "not found on PATH"}
+    for checkout in checkouts:
+        if not checkout.head:
+            results[checkout.name] = f"{describe(checkout)}. Run make setup"
+        elif checkout.name != FACTORY:
+            results[f"{checkout.name} tools"] = failure_reason(
+                ["bash", "-euo", "pipefail", "-c", "source scripts/toolchain"], ROOT / checkout.name)
+        if checkout.name == "backend":
+            engine = ENV.get("CONTAINER_ENGINE", "docker")
+            results[f"{engine} engine"] = failure_reason([engine, "info"])
+    for label, failure in results.items():
+        print(f"  {'FAIL' if failure else 'ok':<5}{label}{f': {failure}' if failure else ''}")
+    if any(results.values()):
+        raise SystemExit("Doctor found problems")
+
+
+def verify(checkouts):
+    wrong = [f"  {checkout.name} {describe(checkout)}" for checkout in checkouts if checkout.head != checkout.pin]
+    if wrong:
+        raise SystemExit("\n".join(["Checkouts do not match the recorded pins:", *wrong]))
+    for checkout in checkouts:
+        if checkout.problem:
+            print(f"Note: {checkout.name} {checkout.problem}, so this checks more than the recorded pin")
+    failures = []
+    names = [checkout.name for checkout in checkouts]
+    apps = [name for name in names if name != FACTORY]
+    if subprocess.run([sys.executable, f"{FACTORY}/tools/sync", *apps], cwd=ROOT, env=ENV).returncode:
+        failures.append(f"{FACTORY}/tools/sync reported stale guides")
+    pairs = [(doc, f"{name}/{doc}") for doc in ("PRODUCT.md", "DESIGN.md") for name in names if name in FRONTENDS]
+    if {"web-app", "main-site"} <= set(names):
+        pairs.append(("main-site/app/theme.css", "web-app/src/styles/theme.css"))
+    for left, right in pairs:
+        absent = [path for path in (left, right) if not (ROOT / path).is_file()]
+        if absent:
+            failures.append(f"{' and '.join(absent)} missing")
+        elif (ROOT / left).read_bytes() != (ROOT / right).read_bytes():
+            failures.append(f"{left} and {right} differ")
+    if failures:
+        raise SystemExit("\n".join(["Workspace verification failed:", *(f"  {failure}" for failure in failures)]))
+    print(f"Workspace verified: {', '.join(names)}")
+
+
+def main():
+    commands = {"sync": sync, "status": status, "doctor": doctor, "verify": verify}
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("command", choices=["setup", "update", *commands])
+    parser.add_argument("--profile", help=f"one of: {', '.join(PROFILES)}. Only setup saves it.")
+    parser.add_argument("--no-deps", action="store_true", help="setup only: skip dependency installation")
+    parser.add_argument("--accept", default="", metavar="NAMES",
+                        help="update only: repositories whose pin may move to a main that lacks its commits")
+    args = parser.parse_args()
+    sys.stdout.reconfigure(line_buffering=True)
+    profile = select(args.profile)
+    checkouts = [inspect(name, pin) for name, pin in recorded_pins(PROFILES[profile]).items()]
+    if args.command == "setup":
+        setup(profile, checkouts, not args.no_deps)
+    elif args.command == "update":
+        update(checkouts, args.accept.split())
+    else:
+        commands[args.command](checkouts)
+
+
+if __name__ == "__main__":
+    main()

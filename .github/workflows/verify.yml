@@ -1,0 +1,23 @@
+name: Verify workspace
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  workspace:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PROFILE: ${{ vars.WORKSPACE_PROFILE || 'full' }}
+      GIT_TERMINAL_PROMPT: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Test profile selection and checkout protection
+        run: python3 -m unittest discover -s tests -v
+      - name: Verify published revisions and shared files
+        run: |
+          make setup DEPS=0
+          make verify
+          git diff --exit-code
+          git diff --cached --exit-code
