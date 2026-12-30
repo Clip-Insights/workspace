@@ -24,7 +24,7 @@ Run these commands from the root. `make sync` moves submodules to their pins. It
 | --- | --- |
 | `make setup PROFILE=<name>` | Checks out the profile's repositories. `DEPS=0` skips their dependencies. |
 | `make sync` | Restores the recorded pins. |
-| `make update` | Proposes the selected repositories' `origin/main` commits as new pins. |
+| `make update` | Proposes the selected repositories' `origin/main` commits as new pins. Stops if `origin/main` lacks a pinned commit. After a squash or rebase merge, confirm the change is on `main` and pass `ACCEPT="<repo>"`. |
 | `make verify` | Validates the pins, product and design copies, and generated guides. It does not replace each repository's `./scripts/verify`. |
 
 Every profile includes the factory. `full` is the default and has all four apps. `frontend` has the three clients. `backend`, `web-app`, `main-site` and `chrome-extension` have one app each.

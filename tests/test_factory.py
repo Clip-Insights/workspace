@@ -96,8 +96,13 @@ class FactoryTests(unittest.TestCase):
                     self.assertIn("./scripts/verify", (root / "ENGINEERING.md").read_text(encoding="utf-8"))
             (base / "AGENTS.md").unlink()
             self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
+            subprocess.run([*cmd, "--write"], check=True, capture_output=True)
             guide = base / "backend/ENGINEERING.md"
             guide.write_text("private changes")
+            self.assertEqual(subprocess.check_output([*cmd, "web-app", "main-site"]), b"")
+            for scope in ("backend", "unknown"):
+                self.assertNotEqual(subprocess.run([*cmd, scope], capture_output=True).returncode, 0)
+            (base / "AGENTS.md").unlink()
             result = subprocess.run([*cmd, "--write"], capture_output=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse((base / "AGENTS.md").exists())
