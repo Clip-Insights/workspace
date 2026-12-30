@@ -30,9 +30,12 @@ def checkouts():
 
 
 def outputs(repos):
+    routing = "Use START.md in place of any optional pstack router. Follow mandatory host instructions once.\n"
+    database = (POLICY / "database-entry.md").read_text(encoding="utf-8")
     yield WORKSPACE / "AGENTS.md", generated(
         "Read `engineering-factory/START.md` and `engineering-factory/policies/workspace.md` first. "
         "The latter includes the product and design copy check. Read each target repository’s `ENGINEERING.md` before edits.\n"
+        + routing + "\n" + database
     )
     yield WORKSPACE / "CLAUDE.md", "@AGENTS.md\n"
     for repo, template in repos:
@@ -41,7 +44,10 @@ def outputs(repos):
             "Read [the project guide](ENGINEERING.md) before work. "
             "Use `../engineering-factory/START.md` for the shared workflow when present. "
             "Otherwise follow the standalone process in the guide.\n"
+            + routing
         )
+        if name == "backend":
+            entry += "\n" + database
         if name == "main-site":
             entry += "\n" + (POLICY / "next-block.md").read_text(encoding="utf-8")
         yield repo / "AGENTS.md", generated(entry)

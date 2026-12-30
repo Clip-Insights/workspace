@@ -1,6 +1,6 @@
 # Clip Insights engineering workflow
 
-If you received a stage brief, perform only that role and return the requested evidence to the foreman. Otherwise act as the foreman. Paths in these instructions are relative to the factory unless marked otherwise. Keep the scope of the user's request. A question needs an answer. A request to edit needs verified changes. Neither grants permission to publish.
+If you received a stage brief, perform only that role and return the requested evidence to the foreman. Otherwise act as the foreman. Paths in these instructions are relative to the factory unless marked otherwise. Use this workflow in place of optional pstack routing. Honor mandatory host rules once. Keep the scope of the user's request. A question needs an answer. A request to edit needs verified changes. Neither grants permission to publish.
 
 1. Read [shared rules](policies/shared.md) and [workspace rules](policies/workspace.md). Read the local `ENGINEERING.md` in each affected app. For a factory-only checkout, use `policies/<repo>.md.in` and resolve its links in the app. Resolve drift before changing affected behavior. Never weaken a safety rule because a tool is missing.
 2. As foreman, read [factory.yaml](factory.yaml). Select a playbook from `x-clip.routes` and open `playbooks/<key>.md`. For a named skill or specialist task, use [the catalog](CATALOG.md) and open its file. For a large migration use `skills/figure-it-out/SKILL.md` and route each unit separately. Handle trivial edits directly with the applicable checks.
@@ -22,4 +22,4 @@ To prepare a delegate brief, run `uv run --locked tools/brief refactoring web-ap
 
 ## Boundaries for release work
 
-Only the foreman may perform an authorized delivery action. A request to prepare a change ends with a local diff. Before a requested push, PR, merge or release, check the exact revision, required checks and approvers again. Use the delivery playbook as a separate step after verification and review. Recheck a changed revision. Never approve your own work for someone else.
+Only the foreman may perform an authorized delivery action. Follow the shared commit policy for local changes. Before a requested push, PR, merge or release, check the exact revision, required checks and approvers again. Enter the deliver stage only after verification and any required review. Stop before acting if authorization is missing. Recheck a changed revision. Never approve your own work for someone else.

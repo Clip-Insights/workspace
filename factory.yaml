@@ -69,6 +69,7 @@ blueprint:
       to:
         - {stage: handoff, when: Permission denied or progress is blocked.}
         - {stage: plan, when: The user requested a revised scope.}
+        - {stage: verify, when: Delivery of an existing revision was requested.}
         - {stage: implement, when: The next step is authorized.}
     implement:
       worker: implementer
@@ -88,6 +89,7 @@ blueprint:
         - {stage: handoff, when: A required check cannot run or repeated failures need human input.}
         - {stage: implement, when: A check exposed a correctable defect.}
         - {stage: audit, when: Independent review is required or requested.}
+        - {stage: deliver, when: Checks pass and review is optional and delivery was requested.}
         - {stage: handoff, when: Checks pass and review is optional.}
     audit:
       worker: reviewer
@@ -98,8 +100,28 @@ blueprint:
           prompt: Ask an independent human to review this exact diff and supply findings or approval.
           outputs: Approved, changes requested, or declined.
       to:
-        - {stage: handoff, when: "Review only, review unavailable, declined, or no changes required."}
+        - {stage: handoff, when: "Review only, review unavailable, or declined."}
+        - {stage: deliver, when: Review approved this verified revision and delivery was requested.}
+        - {stage: handoff, when: No changes required.}
         - {stage: implement, when: Confirmed defects are within the authorized implementation scope.}
+    deliver:
+      worker: foreman
+      inputs: Exact verified revision, target, check results, review evidence and requested action
+      prompt: |
+        Prepare the requested operation only. Before execution resolve the permission gate.
+        Recheck the current revision, target and required approvals against the evidence.
+        If they changed, stop without executing and return to verification. Never infer
+        permission to merge or deploy from permission to publish a branch or open a PR.
+        Execute only an explicitly authorized action and verify the outcome.
+      gates:
+        authorization:
+          when: Explicit approval for this exact action and target is missing.
+          prompt: Request approval from the user and any required release approvers before execution.
+          outputs: Approved for this action, declined, or revise.
+      to:
+        - {stage: handoff, when: "Permission denied, withdrawn or unresolved."}
+        - {stage: verify, when: The revision or target changed before execution.}
+        - {stage: handoff, when: Completed or blocked.}
     handoff:
       worker: foreman
       prompt: |

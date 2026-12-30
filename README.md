@@ -16,6 +16,8 @@ The team shares engineering decisions and checks. Each developer picks their cod
 | T3 Code | The selected agent uses its own discovery mechanism. Use native orchestration if available. |
 | Other assistants | Include the path to [START.md](START.md) in the request. |
 
+UI work also needs the current team copies of `PRODUCT.md` and `DESIGN.md`. These live outside the factory. A fresh clone may lack the design guide. Obtain the approved copies before UI work and follow the workspace comparison procedure.
+
 Use [setup-pstack](skills/setup-pstack/SKILL.md) for optional local role assignments in `.local/roles.md`. No subscription, specific model, global plugin or new API key is required by these files. Your tool's own requirements still apply.
 
 ## Run a task
@@ -45,7 +47,7 @@ Add the goal and diff. For a remote worker, replace local paths with the corresp
 1. Update the source above. Keep the role sheet and trial results local.
 2. Run `uv run --locked tools/validate.py --catalog` after changing routes or skill descriptions.
 3. Run `python3 tools/sync` to preview drift and `python3 tools/sync --write` to refresh installed guides. The generator checks checkout identity and refuses handwritten changes. Keep the Next.js managed block synchronized with the installed generator.
-4. Run `./scripts/verify` here and in every affected application. The factory validates its local schema subset, cross-file references and tests. Standalone CI cannot compare absent sibling checkouts. Review generated changes with each app's owners.
+4. Run `./scripts/verify` here and in every affected application. The factory validates its local schema subset, cross-file references and tests. Standalone CI cannot compare absent sibling checkouts. Each app checks its generated headers for accidental edits. Only the factory can compare the full text with its source templates. Review generated changes with each app's owners.
 
 For rollout, distribute the factory first, then the matching app changes. To roll back, restore the reviewed factory and guide revisions together. Personal agent preferences remain on the developer's machine.
 

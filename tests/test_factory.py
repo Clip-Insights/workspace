@@ -1,10 +1,10 @@
-from pathlib import Path
 import json
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 from tools.validate import ROOT, read, validate_graph
 
@@ -16,6 +16,20 @@ class FactoryTests(unittest.TestCase):
             path.write_text("name: first\nname: second\n")
             with self.assertRaisesRegex(ValueError, "Duplicate mapping key"):
                 read(path, "factory")
+
+    def test_delivery_requires_foreman_and_explicit_authorization(self):
+        graph = read(ROOT / "factory.yaml", "factory")["blueprint"]
+        delivery = graph["stages"]["deliver"]
+        self.assertEqual(delivery["worker"], graph["worker"])
+        self.assertIn("authorization", delivery["gates"])
+        self.assertNotIn("deliver", str(graph["stages"]["implement"]["to"]))
+
+    def test_authoring_brief_names_the_catalog_and_checks(self):
+        result = subprocess.check_output([
+            sys.executable, ROOT / "tools/brief", "authoring-a-skill", "engineering-factory"
+        ], text=True)
+        self.assertIn("validate.py --catalog", result)
+        self.assertIn("./scripts/verify", result)
 
     def test_invalid_transition(self):
         graph = read(ROOT / "factory.yaml", "factory")["blueprint"]
@@ -55,12 +69,16 @@ class FactoryTests(unittest.TestCase):
                 self.assertEqual((root / "CLAUDE.md").read_text(encoding="utf-8"), "@AGENTS.md\n")
                 entry = (root / "AGENTS.md").read_text(encoding="utf-8")
                 self.assertIn("engineering-factory/START.md", entry)
+                if root in (base, base / "backend"):
+                    for rule in ("manage.py migrate", "manage.py test", "pytest", "psql", "127.0.0.1", "secrets"):
+                        self.assertIn(rule, entry)
                 if root != base:
                     self.assertIn("ENGINEERING.md", entry)
                     self.assertIn("./scripts/verify", (root / "ENGINEERING.md").read_text(encoding="utf-8"))
+            (base / "AGENTS.md").unlink()
+            self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
             guide = base / "backend/ENGINEERING.md"
             guide.write_text("private changes")
-            (base / "AGENTS.md").unlink()
             result = subprocess.run([*cmd, "--write"], capture_output=True)
             self.assertNotEqual(result.returncode, 0)
             self.assertFalse((base / "AGENTS.md").exists())

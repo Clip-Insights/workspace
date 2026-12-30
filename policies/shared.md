@@ -11,4 +11,6 @@ Use the developer's chosen agent. Follow the shared factory when available. If t
 
 Only run backend tests through its isolated scripts. Never run plain `pytest` or `manage.py test` on the host or write through `psql`. For other database commands, resolve the actual Django host in the same environment first. Ask before any nonlocal access. Ask before changing public canonical URLs or redirects. Preserve compatibility with installed clients. Change backend contracts first, then pin reviewed revisions in clients.
 
+Only commit when requested or required by the project. Use a task branch, stage only your own authorized work and keep unrelated edits intact. Otherwise leave a local diff. This rule applies to every playbook, including pause and delivery.
+
 Run repository commands from the repository root. Paths below refer to that checkout.

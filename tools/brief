@@ -10,7 +10,7 @@ def main():
     stages = config["blueprint"]["stages"]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("playbook", choices=config["x-clip"]["routes"])
-    parser.add_argument("repository", choices=[r["name"] for r in config["repositories"]], nargs="+")
+    parser.add_argument("repository", choices=["engineering-factory"] + [r["name"] for r in config["repositories"]], nargs="+")
     parser.add_argument("--stage", choices=stages, default="intake")
     args = parser.parse_args()
     stage = stages[args.stage]
@@ -35,7 +35,10 @@ def main():
     for name in ("START.md", "policies/shared.md", "policies/workspace.md"):
         print((ROOT / name).read_text(encoding="utf-8"))
     for name in args.repository:
-        print((ROOT / "policies" / (name + ".md.in")).read_text(encoding="utf-8"))
+        if name == "engineering-factory":
+            print((ROOT / "README.md").read_text(encoding="utf-8"))
+        else:
+            print((ROOT / "policies" / (name + ".md.in")).read_text(encoding="utf-8"))
     print((ROOT / "playbooks" / (args.playbook + ".md")).read_text(encoding="utf-8"))
 
 

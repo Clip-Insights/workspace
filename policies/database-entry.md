@@ -1,0 +1,2 @@
+Never run host `pytest` or `manage.py test`, write through `psql`, bypass hooks or expose secrets. Use only `./scripts/verify` or `./scripts/test-backend` for backend tests.
+Before any other database command, including `manage.py migrate`, print Django's resolved HOST in the same shell and environment. Follow the database safety procedure. Stop and ask unless the host is `localhost` or `127.0.0.1`. Verify the actual target separately for non-Django tools.
