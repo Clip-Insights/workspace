@@ -1,0 +1,15 @@
+[submodule "engineering-factory"]
+	path = engineering-factory
+	url = ../engineering-factory.git
+[submodule "backend"]
+	path = backend
+	url = ../backend.git
+[submodule "web-app"]
+	path = web-app
+	url = ../web-app.git
+[submodule "main-site"]
+	path = main-site
+	url = ../main-site.git
+[submodule "chrome-extension"]
+	path = chrome-extension
+	url = ../chrome-extension.git
