@@ -15,8 +15,8 @@
    When an earlier mantra meets the target, stop.
 3. Plan the fix from the trace. If it crosses a function boundary, use `skills/architect/SKILL.md` first. Delegate implementation if workers are available and review the diff. Capture a post-fix trace. Verify each attempt before trying the next, per `skills/principle-sequence-verifiable-units/SKILL.md`.
 4. Parse and compare the artifacts (for example load JSON into sqlite and diff). "Inconclusive" or wrong-surface is not a pass, so flag it.
-5. Cite the measurement in the PR.
-6. Run [Opening a PR](opening-a-pr.md).
+5. Cite the measurement in the handoff and any requested PR.
+6. Get an independent read-only review after verification and report the suggestions. If no independent reviewer is available, hand the diff to a human and leave approval pending. For an explicitly requested PR, follow [Opening a PR](opening-a-pr.md).
 
 For sustained improvement against a metric rather than a one-off fix, use [Hillclimb](hillclimb.md).
 

@@ -6,6 +6,6 @@
 2. State and hold these rules against shortcuts. No harness modifications, no baseline tampering and no component restructuring to make a diff pass. If the baseline looks wrong, stop and ask instead of editing it.
 3. Migrate one component at a time. Components may be migrated in parallel, one owner and worktree each (`skills/principle-separate-before-serializing-shared-state/SKILL.md`). Shared primitives migrate first as a blocking phase.
 4. Verify each component against its baseline with an image diff on the matching surface through `skills/control-ui/SKILL.md`. A nonzero diff fails, so investigate the pixel delta. Repeat until the diff is zero.
-5. Run [Opening a PR](opening-a-pr.md) per component or per safe batch.
+5. For an explicitly requested PR, follow [Opening a PR](opening-a-pr.md) per component or per safe batch.
 
 **Reply.** List components migrated, the diff result for each, the baseline harness location and what is left.

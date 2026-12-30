@@ -15,7 +15,7 @@
 5. Verify on the matching surface. "Inconclusive" or wrong-surface is not a pass, so flag it.
 6. Arrange small, ordered commits and stack follow-ups per `skills/principle-sequence-verifiable-units/SKILL.md`, building, verifying and committing each unit before the next.
 7. If the design is contested, use `skills/interrogate/SKILL.md` before shipping.
-8. Run [Opening a PR](opening-a-pr.md).
+8. For an explicitly requested PR, follow [Opening a PR](opening-a-pr.md).
 
 Code-coupled work (one feature, one migration) goes to a single owner with the checkpoint inline. That owner may fan out after the blocking phase. Fan out at the lead level only for slices that produce independent artifacts (audits, cross-subsystem investigations, competing experiments). Rewrite the checkpoint at phase boundaries. Start a fresh owner rather than chaining interrupts.
 

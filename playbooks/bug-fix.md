@@ -9,6 +9,6 @@ Be scientific. Every shipped line traces to runtime evidence. A speculative extr
 3. Plan the fix. If it crosses a function boundary, use `skills/architect/SKILL.md` first. Give the implementation a specific scope.
 4. Verify on the same surface. The original repro now passes. "Inconclusive" or wrong-surface is not a pass, so flag it. Unit tests show branch behavior, not absence of the bug.
 5. Order the commits so the failing repro lands before the fix in history. See `skills/tdd/SKILL.md` for the failing-test-first cadence when the bug has a cheap local test path. Skip it when the test would be expensive, integration-heavy or unclear. This applies `skills/principle-sequence-verifiable-units/SKILL.md`.
-6. Run [Opening a PR](opening-a-pr.md).
+6. For an explicitly requested PR, follow [Opening a PR](opening-a-pr.md).
 
 **Reply.** Say what was broken, the root cause, the fix and how you verified it. Show the failing and passing evidence. Redact credentials and personal data.
