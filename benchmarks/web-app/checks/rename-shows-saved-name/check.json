@@ -1,0 +1,8 @@
+{
+  "fixRef": "e8e496a34c5fd105195800ba5d236dc59d3a5362",
+  "mustFailBefore": [
+    "lists the name the server saved",
+    "confirms the name the server saved"
+  ],
+  "regression": ["src/hooks/useLibrary.test.jsx", "src/pages/Folders/Folders.test.jsx"]
+}

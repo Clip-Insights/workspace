@@ -1,0 +1,7 @@
+{
+  "title": "Refuse a folder name that is already taken",
+  "prompt": "People end up with several folders that look the same because the dashboard accepts a name they already use. Creating \"chemistry\" when \"Chemistry\" exists just adds another folder.\n\nWherever a folder can be created or renamed, including New folder inside the Move to folder dialog, refuse a name another folder already has. Ignore letter case and spaces around the name; some older folders were saved with such spaces. Send nothing to the backend in that case. Keep the dialog open with an inline error that names the existing folder, so the person can type another name. Changing only the capitals of a folder's own name must still work.\n\nFollow AGENTS.md, add regression tests and keep the change small.",
+  "successCriteria": "Creating or renaming to a name another loaded folder has, ignoring case and surrounding spaces, sends no write and shows an inline error naming that folder, on the Folders page and in the Move to folder dialog. The dialog stays usable and a free name then succeeds. A folder can change its own capitals. The rule lives in one place rather than in each dialog, regression tests are added and the diff has no unrelated changes.",
+  "tags": ["bug-fix", "library", "medium"],
+  "startingRepoRefs": ["github.com:Clip-Insights/web-app@4af97c0065718c92a696bf628fe12e961ef6ed2e"]
+}

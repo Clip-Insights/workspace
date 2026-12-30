@@ -1,0 +1,7 @@
+{
+  "title": "Show the folder name the server saved after a rename",
+  "prompt": "Renaming a folder can leave the dashboard showing the wrong name. If the same name was taken in another tab, the backend saves the folder under a numbered name such as \"Physics (1)\", but the folder list and the confirmation message still show \"Physics\" until the page is reloaded.\n\nMake both show the name the backend actually saved. The response format is pinned in contracts/http/. Follow AGENTS.md, add a regression test and keep the change small.",
+  "successCriteria": "After a rename, the folder list and the confirmation message both use the name from the server's reply. An ordinary rename, a rejected rename and folders with the same name behave as before. HTTP handling stays in src/services, a regression test is added and the diff has no unrelated changes.",
+  "tags": ["bug-fix", "library", "small"],
+  "startingRepoRefs": ["github.com:Clip-Insights/web-app@0363f611b6f83ac22a65b7b55594a5e43fa2cc1a"]
+}

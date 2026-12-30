@@ -1,0 +1,8 @@
+{
+  "fixRef": "e798bc0e978527758dd076dd549aecaac31442c7",
+  "mustFailBefore": [
+    "keeps a partly deleted folder and shows what is left",
+    "does not announce a partial deletion as done"
+  ],
+  "regression": ["src/hooks/useLibrary.test.jsx", "src/pages/Folders/Folders.test.jsx"]
+}

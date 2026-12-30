@@ -1,0 +1,25 @@
+# Clip Insights engineering workflow
+
+If you received a stage brief, perform only that role and return the requested evidence to the foreman. Otherwise act as the foreman. Paths in these instructions are relative to the factory unless marked otherwise. Keep the scope of the user's request. A question needs an answer. A request to edit needs verified changes. Neither grants permission to publish.
+
+1. Read [shared rules](policies/shared.md) and [workspace rules](policies/workspace.md). Read the local `ENGINEERING.md` in each affected app. For a factory-only checkout, use `policies/<repo>.md.in` and resolve its links in the app. Resolve drift before changing affected behavior. Never weaken a safety rule because a tool is missing.
+2. As foreman, read [factory.yaml](factory.yaml). Select a playbook from `x-clip.routes` and open `playbooks/<key>.md`. For a named skill or specialist task, use [the catalog](CATALOG.md) and open its file. For a large migration use `skills/figure-it-out/SKILL.md` and route each unit separately. Handle trivial edits directly with the applicable checks.
+3. As foreman, follow the blueprint from intake. Evaluate conditions in order. A stage describes responsibilities, not a requirement to start another process. Apply the relevant parts of the playbook at each stage only once. The blueprint and project safety rules override any conflicting procedure, including automatic delivery steps. Stop and ask at any new approval boundary. Never treat silence as consent.
+4. Read `workers/<worker>/worker.md` for each role. Load applicable principles from the catalog before their decisions. For code, name the data and its owner first. For a shared interface read the architect skill. For an obvious regression use tdd. Before handoff inspect the diff, remove incidental changes, and prove behavior on the real artifact.
+5. Give each delegate a standalone brief with goal, absolute paths in its environment, repository rules, authorized scope, evidence and stop conditions. Never assume shared history. Inspect every result yourself. Keep one writer per checkout. Only parallelize independent scopes. Stop abandoned writers before replacement.
+6. For each verified change report what changed, tests and gaps, independent feedback, assumptions and approvals still needed. Keep the decision trail for long work locally. Never publish, merge, deploy or contact others based solely on a workflow step.
+
+## Run with the tools you have
+
+- **Single agent** — carry out roles in sequence and run deterministic checks locally. Label self-review as such. If independent review is required and no eligible reviewer is available, stop before approval and hand off the exact diff to a human. Never invent reviewers, parallel trials or results.
+- **Claude Code or Codex** — use the current session or native delegation when enabled. A new independent context can review if it meets the task's independence requirements. A different provider is required only for a cross-provider comparison or explicit policy. A human can satisfy a required independent review, never a missing comparison result.
+- **T3 Code** — use the developer's own role assignments and native orchestration. Host instructions and personal preferences stay outside the shared definitions.
+- **Other tools** — open this file explicitly. If a command or named tool is unavailable, use its documented local equivalent. Report blocked checks honestly.
+
+`local-default` means the model selected by the developer in this manual workflow. For automated runtimes map it to a supported identifier before execution. When available, read the ignored `.local/roles.md` for personal role assignments. Keep local overrides and credentials outside Git. Do not require a global plugin or install anything automatically.
+
+To prepare a delegate brief, run `uv run --locked tools/brief refactoring web-app --stage audit` from the factory and substitute the actual route, repositories and stage. Supply the task, allowed paths and exact diff separately. Keep local machine paths out of remote briefs and use the remote checkout path there.
+
+## Boundaries for release work
+
+Only the foreman may perform an authorized delivery action. A request to prepare a change ends with a local diff. Before a requested push, PR, merge or release, check the exact revision, required checks and approvers again. Use the delivery playbook as a separate step after verification and review. Recheck a changed revision. Never approve your own work for someone else.
