@@ -1,6 +1,11 @@
 # Clip Insights workspace
 
-Four application repositories and a separate engineering-factory repository. This root is not one, so run Git commands inside the repo you change.
+Four application repositories and the engineering factory, each with its own GitHub repository. They are checked out side by side in one of two layouts:
+
+- **Parent.** The `Clip-Insights/workspace` repository pins all five as direct submodules. It also owns the root `PRODUCT.md`, `DESIGN.md`, agent entry points and `Makefile`.
+- **Standalone.** You clone the repositories you need into a plain folder. There is no root repository, no pins and no `make` commands.
+
+Run Git inside the repository you change. In the parent, run Git at the root only for root files and pins.
 
 | Folder | Stack | Hosting |
 | --- | --- | --- |
@@ -9,21 +14,50 @@ Four application repositories and a separate engineering-factory repository. Thi
 | `main-site/` | Next.js 16, TypeScript | Vercel, `clipinsights.org` |
 | `chrome-extension/` | React 18, Vite, TypeScript, MV3 | Chrome Web Store |
 
-Read each affected repository’s `ENGINEERING.md` before working. The sibling `engineering-factory` repository owns the workflow and policy templates. Run its `./scripts/verify` after changing it.
+Read each affected repository’s `ENGINEERING.md` before working. If that revision has none, read `policies/shared.md` and `policies/<repo>.md.in` in the factory, resolve the template's links in the app, and say you used the fallback. `engineering-factory/` owns the workflow and policy templates. Run its `./scripts/verify` after changing it.
+
+## Parent workspace
+
+Run these commands from the root. `make sync` moves submodules to their pins. It is separate from `tools/sync`, which generates the agent guides.
+
+| Command | Result |
+| --- | --- |
+| `make setup PROFILE=<name>` | Checks out the profile's repositories. `DEPS=0` skips their dependencies. |
+| `make sync` | Restores the recorded pins. |
+| `make update` | Proposes the selected repositories' `origin/main` commits as new pins. |
+| `make verify` | Validates the pins, product and design copies, and generated guides. It does not replace each repository's `./scripts/verify`. |
+
+Every profile includes the factory. `full` is the default and has all four apps. `frontend` has the three clients. `backend`, `web-app`, `main-site` and `chrome-extension` have one app each.
+
+- **Absent repositories.** An empty submodule folder means the profile left it out. Skip its checks and name it in the report. If the task needs it, ask for a wider profile. Never infer its contents.
+- **Access.** GitHub grants access per repository. Access to the parent does not include its submodules, so choose a profile that matches your access. Never give parent CI a token or key that can read every repository. Each repository's own CI checks its code.
+- **Branches.** A submodule normally starts on a detached HEAD. Create a task branch inside it before editing. Before `make sync` or `make update`, confirm that no writer is active and that each submodule's work is committed on a branch.
+
+The initial workspace uses published app branches until their first factory changes land. Keep those branches available until the workspace points at merged commits. For subsequent updates, follow this order.
+
+1. Open, review and merge the pull request in each changed repository first.
+2. Create a task branch in the root and run `make update`. Check that each new pin is a commit on that repository's `origin/main`, never an unmerged branch commit.
+3. Stage only the intended root files and pins by path. `git add -A` and `git commit -a` also pick up unrelated submodule moves.
+4. Run `make verify` and open the root pull request. List the child pull requests in it.
+
+Each push, pull request and merge still needs the user's authorization. Merging a child pull request can deploy it. A merge to the backend's `main` starts a deployment, so follow that repository's release approvals first.
 
 ## Boundaries
 
-- **Always:** run `./scripts/verify` in each repo you changed before calling the work done, and report a check that could not run.
+- **Always:** run `./scripts/verify` in each repo you changed, and `make verify` for parent changes, before calling the work done. Report a check that could not run.
 - **Ask first:** any database command whose resolved host is not local, releases and deploys (each repo's `ENGINEERING.md` names the approvers), and changes to canonical URLs or redirects on `main-site`.
 - **Never:** run plain `pytest` or `manage.py test`, write through `psql`, skip Git hooks with `--no-verify`, or put secrets or `.env` contents in a commit, brief or reply.
 
 ## Changes that span repos
 
-- **Contracts:** the backend owns `contracts/`. Change it there first, keep the older format readable for installed clients, then update each client's pin from the reviewed backend commit.
-- **Product and design docs:** `PRODUCT.md` and `DESIGN.md` are byte-identical in this root, `web-app/`, `main-site/` and `chrome-extension/`, because Impeccable stops looking at each Git repo root. Edit the root copy, copy it to all three, then check from the root (no output means no drift):
+- **Contracts:** the backend owns `contracts/`. Change it there first, keep the older format readable for installed clients, then update each client's contract pin from the reviewed backend commit. Contract pins are separate from the parent's submodule pins.
+- **Product and design docs:** `PRODUCT.md` and `DESIGN.md` are byte-identical in this root, `web-app/`, `main-site/` and `chrome-extension/`, because Impeccable stops looking at each Git repo root. Changing them needs all three clients, so use the `frontend` or `full` profile in the parent. Edit the root copy, copy it to all three, then check from the root. This check skips absent repositories, and no output means no drift in the rest:
 
   ```sh
-  for f in PRODUCT.md DESIGN.md; do for r in web-app main-site chrome-extension; do cmp "$f" "$r/$f"; done; done
+  for r in web-app main-site chrome-extension; do
+    [ -e "$r/.git" ] || continue
+    for f in PRODUCT.md DESIGN.md; do cmp "$f" "$r/$f"; done
+  done
   ```
 
 - **Web theme:** `main-site/app/theme.css` and `web-app/src/styles/theme.css` are also identical. Change both together.
@@ -35,7 +69,7 @@ Read each affected repository’s `ENGINEERING.md` before working. The sibling `
 - **Production logs:** `gcloud run services logs read clipinsights --region europe-west1`, with the `clipinsights` gcloud configuration (`CLOUDSDK_ACTIVE_CONFIG_NAME=clipinsights`; set it explicitly when needed). There is no Sentry.
 - **Vercel:** both sites are on an account we have no CLI access to. Ask the user for build logs. `main-site` commits show a Vercel status through `gh`; `web-app` commits do not.
 - **GitHub:** `gh` for pull requests.
-- **Checks:** `./scripts/verify` in each app repo runs the same checks as its CI job (`backend-verify`, `web-app-verify`, `main-site-verify`, `extension-verify`). `--fast` skips the slow groups. The `prek.toml` hooks lint on commit and run `./scripts/verify` on push. A checkout without `scripts/verify` is outdated: update it from `origin/main` or say the check could not run.
+- **Checks:** `./scripts/verify` in each app repo runs the same checks as its CI job (`backend-verify`, `web-app-verify`, `main-site-verify`, `extension-verify`). `--fast` skips the slow groups. The `prek.toml` hooks lint on commit and run `./scripts/verify` on push. A checkout without `scripts/verify` is outdated: start the task branch from `origin/main` or say the check could not run.
 
 ## Database safety
 
@@ -56,6 +90,6 @@ Read each affected repository’s `ENGINEERING.md` before working. The sibling `
 
 - **Models:** use the developer’s own tool and settings. Follow `START.md` for role assignment and review independence.
 - **Briefs stand alone.** A child sees none of this thread and may not see this file. Give it the goal, exact paths, constraints, checks to run and what to return. Tell it to read `<repo>/ENGINEERING.md` first and to run Git inside that repo.
-- **One writer per repo.** The workspace root cannot provide Git worktrees. Treat checkouts as shared unless isolation is confirmed. Do not edit a repo while a child is writing to it, and run `git status` there before and after. Children in different repos can run in parallel.
+- **One writer per checkout.** Each submodule is its own checkout, and so is the parent root. Treat checkouts as shared unless isolation is confirmed. Do not edit one while a child is writing to it, and run `git status` there before and after. Children in different repos can run in parallel. For isolation, create the worktree from the repo you change. A new worktree of the parent has empty submodule folders.
 - **Backend briefs** repeat the "Database safety" rules above.
 - **Review:** read the child's diff and run the checks yourself before accepting it.

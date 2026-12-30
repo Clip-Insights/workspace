@@ -49,6 +49,25 @@ class FactoryTests(unittest.TestCase):
         self.assertIn("Pin the behavior", out)
         self.assertNotIn("## Panel UI", out)
 
+    def test_partial_submodule_workspace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            factory = base / "engineering-factory"
+            shutil.copytree(ROOT / "policies", factory / "policies")
+            (factory / "tools").mkdir()
+            cmd = [sys.executable, shutil.copy(ROOT / "tools/sync", factory / "tools")]
+            for repo in ("backend", "main-site", "web-app", "chrome-extension"):
+                (base / repo).mkdir()
+            (base / "web-app/.git").write_text("gitdir: ../.git/modules/web-app\n")
+            policy = base / "web-app/scripts/factory/governance.json"
+            policy.parent.mkdir(parents=True)
+            policy.write_text(json.dumps({"github_repository": "Clip-Insights/web-app"}))
+            subprocess.run([*cmd, "--write"], check=True, capture_output=True)
+            self.assertEqual(subprocess.check_output(cmd), b"")
+            self.assertTrue((base / "web-app/ENGINEERING.md").is_file())
+            for repo in ("backend", "main-site", "chrome-extension"):
+                self.assertEqual(list((base / repo).iterdir()), [])
+
     def test_fresh_workspace_and_protection(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
