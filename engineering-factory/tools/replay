@@ -1,0 +1,462 @@
+#!/usr/bin/env python3
+"""Export, grade and compare the benchmark tasks in benchmarks/web-app. See benchmarks/README.md."""
+import argparse
+from concurrent.futures import ThreadPoolExecutor
+import datetime
+import difflib
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import signal
+import stat
+import statistics
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+FACTORY = Path(__file__).resolve().parent.parent
+SUITE = FACTORY / "benchmarks" / "web-app"
+HELDOUT = "src/replay-heldout"
+SKIPPED_DIRS = {".git", "node_modules", "dist", "coverage", "test-results", "playwright-report"}
+TIMEOUT_SECONDS = 300
+# Vite serves assets such as the PDF worker only from allowed folders, and the packages are linked in.
+VITEST_CONFIG = """import {{ mergeConfig }} from 'vitest/config';
+import pinned from './vitest.config.js';
+export default mergeConfig(pinned, {{ server: {{ fs: {{ allow: {allowed} }} }} }});
+"""
+PASSED, FAILED, ERROR, NEEDS_APPROVAL = 0, 1, 2, 3
+
+
+class ReplayError(Exception):
+    """A problem with the setup or the arguments, never a verdict on a candidate."""
+
+
+# Suite files. They use JSON syntax, which is valid YAML, so the standard library can read them.
+
+def read_json(path):
+    def unique(pairs):
+        if len({key for key, _ in pairs}) != len(pairs):
+            raise ReplayError(f"{path}: duplicate key")
+        return dict(pairs)
+    try:
+        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
+    except (OSError, ValueError) as error:
+        raise ReplayError(f"{path}: {error}") from error
+
+
+def load_suite(root=SUITE):
+    suite = read_json(root / "suite.yaml")
+    listed = suite["tasks"]
+    on_disk = {path.stem for path in (root / "tasks").glob("*.yaml")}
+    if len(set(listed)) != len(listed) or set(listed) != on_disk:
+        raise ReplayError(f"suite.yaml lists {sorted(listed)} but tasks/ holds {sorted(on_disk)}")
+    return suite
+
+
+def load_task(slug, root=SUITE):
+    if slug not in load_suite(root)["tasks"]:
+        raise ReplayError(f"unknown task {slug!r}; run `tools/replay list`")
+    task = read_json(root / "tasks" / f"{slug}.yaml")
+    refs = task["startingRepoRefs"]
+    match = re.fullmatch(r"\S+/web-app@([0-9a-f]{40})", refs[0]) if len(refs) == 1 else None
+    if not match:
+        raise ReplayError(f"{slug}: expected one web-app starting ref with a full commit SHA")
+    checks = root / "checks"
+    check = read_json(checks / slug / "check.json")
+    heldout = {f"{HELDOUT}/{path.name}": path.read_bytes()
+               for folder in (checks / "shared", checks / slug)
+               for path in sorted(folder.glob("*.jsx"))}
+    return {"slug": slug, "prompt": task["prompt"], "base": match[1], "heldout": heldout, **check}
+
+
+# Git is only ever read. Trees are {path: bytes}.
+
+def git(repo, *args):
+    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+    env.update(GIT_NO_LAZY_FETCH="1", GIT_OPTIONAL_LOCKS="0")
+    result = subprocess.run(["git", "-C", str(repo), *args], env=env, capture_output=True)
+    if result.returncode:
+        raise ReplayError(f"git {args[0]} failed in {repo}: {result.stderr.decode(errors='replace').strip()}\n"
+                          "Is this a full clone? Run `git fetch origin` there if the commit is missing.")
+    return result.stdout
+
+
+def read_commit(repo, sha):
+    """Returns ({path: bytes}, {executable paths}) for one commit."""
+    files, executable = {}, set()
+    with tarfile.open(fileobj=io.BytesIO(git(repo, "archive", "--format=tar", sha))) as archive:
+        for member in archive:
+            if member.isdir():
+                continue
+            if not member.isfile():
+                raise ReplayError(f"{sha}: {member.name} is not a regular file")
+            files[member.name] = archive.extractfile(member).read()
+            if member.mode & 0o100:
+                executable.add(member.name)
+    return files, executable
+
+
+def write_tree(root, files, executable=()):
+    for name, content in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(content)
+        if name in executable:
+            path.chmod(0o755)
+
+
+def inside(path, parent):
+    return path == parent or parent in path.parents
+
+
+# Export
+
+def export(task, repo, destination):
+    destination = Path(destination).resolve()
+    if destination.exists():
+        raise ReplayError(f"{destination} already exists")
+    if inside(destination, repo) or inside(destination, FACTORY):
+        raise ReplayError("export outside the web-app checkout and this factory, so the worker sees neither")
+    files, executable = read_commit(repo, task["base"])
+    workspace = destination / "workspace"
+    write_tree(workspace, files, executable)
+    (destination / "PROMPT.md").write_text(task["prompt"] + "\n", encoding="utf-8")
+    date = "2000-01-01T00:00:00Z"
+    env = {"PATH": os.environ.get("PATH", os.defpath), "HOME": str(destination), "GIT_CONFIG_GLOBAL": os.devnull,
+           "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date}
+    identity = ["-c", "user.name=replay", "-c", "user.email=replay@localhost"]
+    for command in (["init", "-q", "-b", "main", "--template="], ["add", "-A", "-f"],
+                    [*identity, "commit", "-q", "-m", "Initial import"]):
+        subprocess.run(["git", *command], cwd=workspace, env=env, check=True)
+    return destination
+
+
+# Grade
+
+def is_graded(name):
+    """Only application code is graded. Tests, config and dependencies come from the pinned commit."""
+    return name.startswith("src/") and not name.startswith("src/test/") and ".test." not in name
+
+
+def read_workspace(root):
+    """Reads a candidate's files without following any link it may have planted."""
+    root = Path(root)
+    if root.is_symlink() or not root.is_dir():
+        raise ReplayError(f"{root} is not a directory")
+    files = {}
+    for folder, folders, names in os.walk(root):
+        folders[:] = [name for name in folders if name not in SKIPPED_DIRS]
+        for name in [*folders, *names]:
+            path = Path(folder, name)
+            relative = path.relative_to(root).as_posix()
+            mode = path.lstat().st_mode
+            if stat.S_ISREG(mode):
+                files[relative] = path.read_bytes()
+            elif not stat.S_ISDIR(mode):
+                if relative == "src" or relative.startswith("src/"):
+                    raise ReplayError(f"{relative} is a link or special file; refusing to grade it")
+                files[relative] = None
+    return files
+
+
+def changes_between(base, candidate):
+    """Returns ({graded path: new bytes, or None when deleted}, [other changed paths])."""
+    changed = {name: candidate.get(name) for name in sorted(base.keys() | candidate.keys())
+               if name not in base or base[name] != candidate.get(name)}
+    graded = {name: content for name, content in changed.items() if is_graded(name)}
+    return graded, [name for name in changed if name not in graded]
+
+
+def digest_of(task, changes):
+    state = {name: None if content is None else hashlib.sha256(content).hexdigest()
+             for name, content in changes.items()}
+    return hashlib.sha256(json.dumps([task["slug"], task["base"], state], sort_keys=True).encode()).hexdigest()[:16]
+
+
+def checks_digest(task):
+    parts = [task["mustFailBefore"], task["regression"],
+             {name: hashlib.sha256(content).hexdigest() for name, content in task["heldout"].items()}]
+    return hashlib.sha256(json.dumps(parts, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def printable(text):
+    """Escapes control and invisible characters, so a patch cannot hide from its reviewer."""
+    return "".join(char if char in "\n\t" or char.isprintable() else char.encode("unicode_escape").decode()
+                   for char in text)
+
+
+def first_line(text):
+    return printable(text.split("\n", 1)[0])
+
+
+def review_text(base, changes):
+    out = []
+    for name, content in changes.items():
+        before = base.get(name, b"").decode(errors="backslashreplace").split("\n")
+        after = (content or b"").decode(errors="backslashreplace").split("\n")
+        target = "/dev/null" if content is None else f"b/{name}"
+        source = f"a/{name}" if name in base else "/dev/null"
+        out += difflib.unified_diff(before, after, source, target, lineterm="")
+    return printable("\n".join(out))
+
+
+def check_node(node, wanted):
+    path = shutil.which(node)
+    if not path:
+        raise ReplayError(f"{node} not found; pass --node")
+    path = Path(path).resolve()
+    found = subprocess.run([str(path), "--version"], capture_output=True, text=True).stdout.strip()
+    if found != f"v{wanted}":
+        raise ReplayError(f"this task pins Node {wanted}, found {found or 'none'}; pass --node")
+    return path
+
+
+def check_dependencies(dependencies, lock):
+    """The installed packages must match the pinned commit's lockfile. Extra packages are allowed."""
+    installed_path = dependencies / ".package-lock.json"
+    if not installed_path.is_file():
+        raise ReplayError(f"{dependencies} is not an npm install; pass --deps")
+    installed = json.loads(installed_path.read_text(encoding="utf-8"))["packages"]
+    wrong = []
+    for name, package in json.loads(lock)["packages"].items():
+        found = installed.get(name, {}).get("version")
+        optional = package.get("optional") or package.get("devOptional")
+        if name and found != package.get("version") and not (found is None and optional):
+            wrong.append(f"{name} {package.get('version')} (found {found or 'none'})")
+    if wrong:
+        raise ReplayError("dependencies do not match the pinned lockfile: " + ", ".join(wrong[:5])
+                          + "\nExport the task, run `npm ci --ignore-scripts` there and pass its node_modules.")
+
+
+def sandbox_command(stage, readable):
+    """macOS only: no network, no writes outside the stage, no reads of the home directory."""
+    if sys.platform != "darwin" or not shutil.which("sandbox-exec"):
+        raise ReplayError("no built-in sandbox on this system. Grade inside a disposable container or VM "
+                          "without credentials or network, and pass --no-sandbox there.")
+    quote = json.dumps
+    reads = " ".join(f"(subpath {quote(str(path))})" for path in [stage, *readable])
+    profile = (f"(version 1)(allow default)(deny network*)"
+               f"(deny file-write*)(allow file-write* (subpath {quote(str(stage))}) (subpath \"/dev\"))"
+               f"(deny file-read-data (subpath {quote(str(Path.home().resolve()))}))(allow file-read-data {reads})")
+    return ["sandbox-exec", "-p", profile]
+
+
+def run_checks(task, base, changes, node, dependencies, sandbox):
+    """Runs the withheld and regression tests on base + changes. Returns {test: failure or None}."""
+    node = check_node(node, base[".nvmrc"].decode().strip())
+    dependencies = Path(dependencies).resolve()
+    check_dependencies(dependencies, base["package-lock.json"])
+    with tempfile.TemporaryDirectory(prefix="replay-") as temporary:
+        stage = Path(temporary).resolve()
+        app = stage / "app"
+        files = {**base, **changes, **task["heldout"]}
+        write_tree(app, {name: content for name, content in files.items() if content is not None})
+        # A real directory of links keeps Vite's caches out of the shared install.
+        (app / "node_modules").mkdir()
+        for entry in dependencies.iterdir():
+            if entry.name.startswith("."):
+                continue
+            (app / "node_modules" / entry.name).symlink_to(entry)
+        (app / "replay.config.js").write_text(
+            VITEST_CONFIG.format(allowed=json.dumps([str(app), str(dependencies)])), encoding="utf-8")
+        (stage / "home").mkdir()
+        report = stage / "report.json"
+        tests = [name for name in task["heldout"] if ".test." in name] + task["regression"]
+        command = [str(node), "node_modules/vitest/vitest.mjs", "run", "--config=replay.config.js",
+                   "--reporter=json", f"--outputFile={report}", *tests]
+        if sandbox:
+            command = sandbox_command(stage, [dependencies, node.parent.parent]) + command
+        env = {"PATH": f"{node.parent}:/usr/bin:/bin", "HOME": str(stage / "home"), "TMPDIR": str(stage),
+               "TZ": "UTC", "CI": "1", "LANG": "en_US.UTF-8"}
+        with open(stage / "output.txt", "w+b") as output:
+            process = subprocess.Popen(command, cwd=app, env=env, stdin=subprocess.DEVNULL, stdout=output,
+                                       stderr=subprocess.STDOUT, start_new_session=True)
+            try:
+                process.wait(TIMEOUT_SECONDS)
+            except subprocess.TimeoutExpired:
+                return {"all tests": f"no result after {TIMEOUT_SECONDS} seconds"}
+            finally:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
+                process.wait()
+            if not report.is_file():
+                output.seek(0)
+                raise ReplayError("vitest wrote no report:\n" + printable(output.read().decode(errors="replace")[-3000:]))
+        results = read_report(json.loads(report.read_text(encoding="utf-8")), app, tests, task["mustFailBefore"])
+        if process.returncode and not any(results.values()):
+            raise ReplayError(f"vitest exited {process.returncode} despite passing assertions")
+        return results
+
+
+def read_report(report, app, tests, required):
+    results = {}
+    for suite in report["testResults"]:
+        name = Path(suite["name"]).relative_to(app).as_posix()
+        if not suite["assertionResults"]:
+            results[name] = suite.get("message") or "no tests ran"
+        for test in suite["assertionResults"]:
+            passed = test["status"] == "passed"
+            title = test["title"] if name.startswith(HELDOUT) else f"{name}: {test['fullName']}"
+            results[title] = None if passed else "\n".join(test.get("failureMessages") or []) or test["status"]
+        if suite["status"] != "passed" and not any(results.values()):
+            results[name] = suite.get("message") or "the file failed"
+        tests = [test for test in tests if test != name]
+    results.update({name: "did not run" for name in tests})
+    results.update({title: "did not run" for title in required if title not in results})
+    return results
+
+
+def prove(task, repo, node, dependencies, sandbox):
+    """Checks the benchmark itself: the pinned code fails exactly as declared and the real fix passes."""
+    base, _ = read_commit(repo, task["base"])
+    fixed, _ = read_commit(repo, task["fixRef"])
+    with ThreadPoolExecutor() as pool:
+        before, after = pool.map(lambda changes: run_checks(task, base, changes, node, dependencies, sandbox),
+                                 [{}, changes_between(base, fixed)[0]])
+    failed = {name for name, failure in before.items() if failure}
+    if failed != set(task["mustFailBefore"]):
+        raise ReplayError(f"{task['slug']}: the starting code fails {sorted(failed)}, "
+                          f"expected {sorted(task['mustFailBefore'])}")
+    broken = [f"{name}: {first_line(failure)}" for name, failure in after.items() if failure]
+    if broken:
+        raise ReplayError("\n  ".join([f"{task['slug']}: the real fix fails", *broken]))
+    return len(failed), len(after)
+
+
+# Results
+
+def append_result(path, record):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "a", encoding="utf-8") as out:
+        out.write(json.dumps(record, sort_keys=True) + "\n")
+
+
+def compare(path, tasks, configurations):
+    """Counts the latest grade of each trial, ignoring grades made with older checks."""
+    if not path.is_file():
+        raise ReplayError(f"no results in {path}")
+    current = {task["slug"]: (task["base"], checks_digest(task)) for task in tasks}
+    latest, stale = {}, 0
+    for line in path.read_text(encoding="utf-8").splitlines():
+        record = json.loads(line)
+        if current.get(record["task"]) != (record["base"], record["checks"]):
+            stale += 1
+            continue
+        latest[record["config"], record["task"], record["trial"]] = record
+    rows = [["configuration", *current, "total", "median s", "median USD"]]
+    for config in configurations:
+        mine = [record for key, record in latest.items() if key[0] == config]
+
+        def score(records):
+            return f"{sum(r['outcome'] == 'passed' for r in records)}/{len(records)}" if records else "-"
+
+        def median(field):
+            values = [record[field] for record in mine if record[field] is not None]
+            return f"{statistics.median(values):.2f}" if values else "-"
+
+        rows.append([config, *(score([r for r in mine if r["task"] == slug]) for slug in current),
+                     score(mine), median("seconds"), median("costUsd")])
+    widths = [max(map(len, column)) for column in zip(*rows)]
+    lines = ["  ".join(cell.ljust(width) for cell, width in zip(row, widths)).rstrip() for row in rows]
+    if stale:
+        lines.append(f"Ignored {stale} grade(s) made with other checks or starting commits.")
+    return "\n".join(lines)
+
+
+# Command line
+
+def parse(argv):
+    parser = argparse.ArgumentParser(prog="tools/replay", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("list", help="list the tasks")
+
+    def add(name, summary, runs=False):
+        command = commands.add_parser(name, help=summary)
+        command.add_argument("--repo", type=Path, default=FACTORY.parent / "web-app", help="web-app clone (default: ../web-app)")
+        if runs:
+            command.add_argument("--deps", type=Path, help="node_modules to test with (default: <repo>/node_modules)")
+            command.add_argument("--node", default="node", help="Node binary of the version the task pins")
+            command.add_argument("--no-sandbox", action="store_true", help="only inside a disposable machine")
+        return command
+
+    command = add("export", "write PROMPT.md and an isolated workspace for one trial")
+    command.add_argument("task")
+    command.add_argument("destination", type=Path)
+    command = add("prove", "check that tasks fail before and pass after the real fix", runs=True)
+    command.add_argument("task", nargs="*")
+    command = add("grade", "show a candidate patch, then test it once approved", runs=True)
+    command.add_argument("task")
+    command.add_argument("workspace", type=Path)
+    command.add_argument("--approve", metavar="DIGEST", help="run the patch you reviewed under this digest")
+    command.add_argument("--config", help="suite configuration that made the patch; records the outcome")
+    command.add_argument("--trial", default="1", help="trial name; grading it again replaces its outcome")
+    command.add_argument("--seconds", type=float, help="how long the worker took")
+    command.add_argument("--cost-usd", type=float, help="what the worker cost")
+    for command in (command, commands.add_parser("compare", help="tabulate recorded outcomes")):
+        command.add_argument("--results", type=Path, default=FACTORY / ".replay" / "results.jsonl")
+    return parser.parse_args(argv)
+
+
+def grade(args, task, repo, configurations):
+    if args.config and args.config not in configurations:
+        raise ReplayError(f"unknown configuration {args.config!r}; the suite has {', '.join(configurations)}")
+    base, _ = read_commit(repo, task["base"])
+    changes, ignored = changes_between(base, read_workspace(args.workspace))
+    digest = digest_of(task, changes)
+    if args.approve != digest:
+        print(review_text(base, changes) or "No application code changed.")
+        if ignored:
+            print("\nChanged but not graded:", *(printable(name) for name in ignored), sep="\n  ")
+        if args.approve:
+            print("\nThe approved digest does not match this patch.")
+        print(f"\nNothing was run. Read the patch, then repeat with --approve {digest}")
+        return NEEDS_APPROVAL
+    results = run_checks(task, base, changes, args.node, args.deps or repo / "node_modules", not args.no_sandbox)
+    failures = {name: failure for name, failure in results.items() if failure}
+    for name, failure in failures.items():
+        print(f"FAILED {printable(name)}\n  {first_line(failure)}")
+    outcome = "failed" if failures else "passed"
+    print(f"{task['slug']}: {outcome}, {len(results) - len(failures)} of {len(results)} tests passed")
+    if args.config:
+        append_result(args.results, {
+            "gradedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+            "task": task["slug"], "base": task["base"], "checks": checks_digest(task), "patch": digest,
+            "config": args.config, "trial": args.trial, "outcome": outcome, "failed": sorted(failures),
+            "seconds": args.seconds, "costUsd": args.cost_usd, "sandbox": not args.no_sandbox})
+    return FAILED if failures else PASSED
+
+
+def main(argv=None):
+    args = parse(argv)
+    try:
+        suite = load_suite()
+        configurations = [item["name"] for item in suite["configurations"]]
+        if args.command == "list":
+            print("\n".join(suite["tasks"]))
+        elif args.command == "compare":
+            print(compare(args.results, [load_task(slug) for slug in suite["tasks"]], configurations))
+        else:
+            repo = args.repo.resolve()
+            if args.command == "export":
+                print(f"Exported to {export(load_task(args.task), repo, args.destination)}")
+            elif args.command == "grade":
+                return grade(args, load_task(args.task), repo, configurations)
+            else:
+                for slug in args.task or suite["tasks"]:
+                    failed, total = prove(load_task(slug), repo, args.node, args.deps or repo / "node_modules", not args.no_sandbox)
+                    print(f"{slug}: {failed} checks fail before the fix, all {total} pass after it", flush=True)
+        return PASSED
+    except ReplayError as error:
+        print(f"replay: {error}", file=sys.stderr)
+        return ERROR
+
+
+if __name__ == "__main__":
+    sys.exit(main())

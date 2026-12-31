@@ -1,0 +1,7 @@
+{
+  "title": "Report a folder that was only partly deleted",
+  "prompt": "Deleting a folder also deletes its files. When storage fails for some of them, the backend keeps the folder and answers HTTP 207 with a body like {\"success\": false, \"message\": \"Partial deletion completed\", \"files_deleted\": 1, \"files_remaining\": 2}. The dashboard treats that as done: it says \"Folder deleted\" and removes the folder and all its files from view, although some still exist.\n\nTreat that answer as a failed deletion and show what the server still has, without a page reload. A 207 with \"success\": true means the folder is gone and must still count as deleted.\n\nFollow AGENTS.md, add a regression test and keep the change small.",
+  "successCriteria": "A reply with success false shows the existing delete error, gives no success message, keeps the folder and reloads the library so its file count matches the server. A reply with success true, including a 207, removes the folder as before. HTTP handling stays in src/services, a regression test is added and the diff has no unrelated changes.",
+  "tags": ["bug-fix", "library", "error-handling"],
+  "startingRepoRefs": ["github.com:Clip-Insights/web-app@db1d487d5c1a49e541f67efb1a7564265e826ddd"]
+}

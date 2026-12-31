@@ -1,0 +1,14 @@
+{
+  "fixRef": "0363f611b6f83ac22a65b7b55594a5e43fa2cc1a",
+  "mustFailBefore": [
+    "refuses a taken name for a new folder, then accepts a free one",
+    "refuses a name that an older folder has with spaces around it",
+    "refuses another folder’s name in a rename",
+    "refuses a taken name inside Move to folder"
+  ],
+  "regression": [
+    "src/hooks/useLibrary.test.jsx",
+    "src/pages/Folders/Folders.test.jsx",
+    "src/components/Cards/MovePopup.test.jsx"
+  ]
+}

@@ -1,0 +1,130 @@
+schemaVersion: "0.2.0"
+name: Clip Insights engineering
+description: Portable pstack workflows for the four Clip Insights repositories.
+codeForges: [github.com]
+repositories:
+  - {owner: Clip-Insights, name: backend, deferred: true}
+  - {owner: Clip-Insights, name: web-app, deferred: true}
+  - {owner: Clip-Insights, name: main-site, deferred: true}
+  - {owner: Clip-Insights, name: chrome-extension, deferred: true}
+workerDefaults:
+  model: local-default
+scorerDefaults:
+  model: local-default
+x-clip:
+  entry: START.md
+  routes:
+    investigation: Read-only explanation, diagnosis or design advice
+    feature: Add or change observable behavior
+    bug-fix: Restore intended behavior
+    refactoring: Change structure while preserving behavior
+    perf-issue: Diagnose a measured slowdown
+    hillclimb: Optimize a metric under correctness constraints
+    runtime-forensics: Investigate a running process
+    trace-forensics: Analyze a recorded trace
+    prototype: Test a design assumption with a disposable experiment
+    visual-parity: Match a supplied design or fix visual differences
+    authoring-a-skill: Add or change a reusable procedure
+    eval: Replay tasks or compare model, prompt or workflow variants
+    multi-phase-plan: Plan a change with dependent phases
+    autonomous-run: Execute an explicitly delegated multi-step goal
+    autopilot-full: Coordinate an explicitly authorized end-to-end change
+    autopilot-stack: Coordinate dependent changes across branches
+    opening-a-pr: Prepare a requested pull request
+    babysit: Monitor an existing pull request when requested
+    shipping: Land an explicitly authorized reviewed change
+    session-pickup: Reconstruct progress and resume work
+    pause-safely: Preserve progress and stop
+    worktree-cleanup: Audit and remove authorized temporary checkouts
+blueprint:
+  worker: foreman
+  start: {to: intake}
+  stages:
+    intake:
+      worker: foreman
+      prompt: |
+        Read START.md, identify the affected repositories and load their policies.
+        Select the most specific x-clip.routes playbook. Record the success condition,
+        approval boundaries, available reviewers and baseline working tree.
+      outputs: Scope, chosen playbook, constraints and required checks
+      to:
+        - {stage: audit, when: The request is solely for review.}
+        - {stage: research, when: The request is read-only or asks only for a plan.}
+        - {stage: plan, when: Work requires changes or an operational action.}
+    research:
+      worker: foreman
+      prompt: Follow the chosen playbook read-only. Cite the evidence and separate inference from observations.
+      to: handoff
+    plan:
+      worker: planner
+      prompt: |
+        Identify the affected contract, reproduction or baseline. Sketch boundaries
+        before changing a shared API. Identify all actions requiring approval before execution.
+      outputs: Scoped steps, permissions, tests and a rollback path
+      gates:
+        permission:
+          when: The next action needs approval under the workspace or repository policy and lacks it.
+          prompt: State the exact action, target, risks and required approver. Wait for their decision.
+          outputs: Approve this scope, revise the plan, or decline.
+      to:
+        - {stage: handoff, when: Permission denied or progress is blocked.}
+        - {stage: plan, when: The user requested a revised scope.}
+        - {stage: verify, when: Delivery of an existing revision was requested.}
+        - {stage: implement, when: The next step is authorized.}
+    implement:
+      worker: implementer
+      inputs: Approved scope, chosen playbook, baseline and any verified review findings
+      prompt: |
+        Apply the implementation portion of the playbook. Stop at review or delivery,
+        or before any new approval boundary. Keep unrelated work intact.
+      outputs: Diff, evidence and remaining concerns
+      to:
+        - {stage: plan, when: Scope or required permission changed.}
+        - {stage: handoff, when: Blocked or an authorized operational task finished without code changes.}
+        - {stage: verify, when: A candidate change exists.}
+    verify:
+      worker: verifier
+      prompt: Inspect the actual diff and behavior, run every required check and record failures.
+      to:
+        - {stage: handoff, when: A required check cannot run or repeated failures need human input.}
+        - {stage: implement, when: A check exposed a correctable defect.}
+        - {stage: audit, when: Independent review is required or requested.}
+        - {stage: deliver, when: Checks pass and review is optional and delivery was requested.}
+        - {stage: handoff, when: Checks pass and review is optional.}
+    audit:
+      worker: reviewer
+      prompt: Read the diff independently. Report actionable findings with evidence without editing.
+      gates:
+        human_review:
+          when: Independent review is required and no eligible independent agent can review.
+          prompt: Ask an independent human to review this exact diff and supply findings or approval.
+          outputs: Approved, changes requested, or declined.
+      to:
+        - {stage: handoff, when: "Review only, review unavailable, or declined."}
+        - {stage: deliver, when: Review approved this verified revision and delivery was requested.}
+        - {stage: handoff, when: No changes required.}
+        - {stage: implement, when: Confirmed defects are within the authorized implementation scope.}
+    deliver:
+      worker: foreman
+      inputs: Exact verified revision, target, check results, review evidence and requested action
+      prompt: |
+        Prepare the requested operation only. Before execution resolve the permission gate.
+        Recheck the current revision, target and required approvals against the evidence.
+        If they changed, stop without executing and return to verification. Never infer
+        permission to merge or deploy from permission to publish a branch or open a PR.
+        Execute only an explicitly authorized action and verify the outcome.
+      gates:
+        authorization:
+          when: Explicit approval for this exact action and target is missing.
+          prompt: Request approval from the user and any required release approvers before execution.
+          outputs: Approved for this action, declined, or revise.
+      to:
+        - {stage: handoff, when: "Permission denied, withdrawn or unresolved."}
+        - {stage: verify, when: The revision or target changed before execution.}
+        - {stage: handoff, when: Completed or blocked.}
+    handoff:
+      worker: foreman
+      prompt: |
+        Check evidence against the original goal. Report results, reviewer suggestions,
+        unresolved gates and assumptions. Never claim approval or successful checks without evidence.
+      to: end
