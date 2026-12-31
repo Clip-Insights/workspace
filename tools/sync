@@ -40,6 +40,8 @@ def outputs(repos):
     yield WORKSPACE / "AGENTS.md", generated(
         "Read `engineering-factory/START.md` and `engineering-factory/policies/workspace.md` first. "
         "The latter includes the product and design copy check. Read each target repository’s `ENGINEERING.md` before edits.\n"
+        "At the start of every session run `python3 engineering-factory/tools/drift` and follow "
+        "`engineering-factory/skills/workspace-sync/SKILL.md`. Never discard uncommitted changes to get in sync.\n"
         + routing + "\n" + database
     )
     yield WORKSPACE / "CLAUDE.md", "@AGENTS.md\n"

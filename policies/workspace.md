@@ -18,6 +18,8 @@ Read each affected repository’s `ENGINEERING.md` before working. If that revis
 
 ## Parent workspace
 
+At the start of a session run `python3 engineering-factory/tools/drift`, which compares every checkout with GitHub and changes no files or branches. [Workspace sync](../skills/workspace-sync/SKILL.md) has the Git commands for each situation.
+
 Run these commands from the root. `make sync` moves submodules to their pins. It is separate from `tools/sync`, which generates the agent guides.
 
 | Command | Result |
