@@ -7,17 +7,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      PROFILE: ${{ vars.WORKSPACE_PROFILE || 'full' }}
       GIT_TERMINAL_PROMPT: '0'
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Test profile selection and checkout protection
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      - name: Test the workspace commands
         run: python3 -m unittest discover -s tests -v
-      - name: Verify published revisions and shared files
+      - name: Verify the engineering factory
+        run: ./engineering-factory/scripts/verify
+      - name: Verify the guides and shared files on each app's main
         run: |
-          make setup DEPS=0
+          make setup PROFILE=full DEPS=0
           make verify
           git diff --exit-code
-          git diff --cached --exit-code

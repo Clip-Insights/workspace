@@ -1,0 +1,7 @@
+{
+  "name": "Web App Library Fixes",
+  "description": "Three folder bugs. Assign one local setup to each comparison label.",
+  "worker": "implementer",
+  "configurations": [{"name": "baseline"}, {"name": "alternative"}],
+  "tasks": ["rename-shows-saved-name", "refuse-taken-folder-name", "partial-folder-delete"]
+}

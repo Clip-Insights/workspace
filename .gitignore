@@ -1,6 +1,6 @@
+# Everything here is ignored unless listed. The app folders are separate Git repositories.
 /*
 !/.gitignore
-!/.gitmodules
 !/AGENTS.md
 !/CLAUDE.md
 !/PRODUCT.md
@@ -10,11 +10,7 @@
 !/scripts/
 !/.github/
 !/tests/
-!/engineering-factory
-!/backend
-!/web-app
-!/main-site
-!/chrome-extension
+!/engineering-factory/
 __pycache__/
 *.pyc
 .env*

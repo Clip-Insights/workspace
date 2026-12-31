@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+cd "$(dirname "$0")/.."
+uv run --locked tools/validate.py
+uv run --locked python -m unittest discover -s tests
+uv run --locked python tools/sync
