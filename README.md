@@ -49,11 +49,11 @@ make verify
 
 ## Update the shared revisions
 
-The first snapshot pins the factory's `main` and each app's published `chore/portable-engineering-factory` branch. Keep those branches until merged revisions replace their pins. Earlier app defaults lack the shared guides.
+Every pin is a commit on that repository's `main`.
 
 `make update` keeps a pin that is ahead of `origin/main`. It stops before moving anything if a pin has commits that `origin/main` lacks. Merge that app's pull request first. After a squash or rebase merge, check that the change is on `main`, then name the app, as in `make update ACCEPT="web-app"`.
 
-After the app changes land, start with a clean full checkout.
+After an app change merges, start with a clean full checkout.
 
 ```sh
 git switch -c chore/refresh-workspace
@@ -62,7 +62,7 @@ git diff --cached --submodule
 make verify PROFILE=full
 ```
 
-Review the staged revisions and link the child pull requests in the workspace pull request. Check for unrelated changes or a move to an older revision. Add Dependabot submodule updates only after the app branches merge. Until then it would propose the older `main` revisions.
+Review the staged revisions and link the child pull requests in the workspace pull request. Check for unrelated changes or a move to an older revision. Dependabot checks for submodule updates daily and groups them in one pull request. It does not check for diverged history, so review its pins like any other. Nothing merges automatically.
 
 `make verify` checks the selected revisions against the index, their generated guides, shared product and design documents, and theme files. Run the app checks separately. To run the workspace command tests locally, use `python3 -m unittest discover -s tests -v`.
 
@@ -72,4 +72,4 @@ GitHub enforces read and write access on each repository. A profile only selects
 
 Before making the backend private, review organization base permissions and existing team grants. A base permission of Read already includes members. To restrict membership, inventory affected repositories, grant necessary team access, then have an owner review the organization-wide change to None. Keep the backend limited to approved teams. Changing visibility cannot recall previous copies.
 
-For a private backend, first change the `full` fallback in `.github/workflows/verify.yml` to `frontend`. Pull requests from forks may not receive the `WORKSPACE_PROFILE` Actions variable, so the variable alone is not enough. Run full checks separately in a trusted checkout with backend access. Never put a backend credential in public pull request jobs. For restricted developers, use the nonrecursive clone and frontend setup above.
+For a private backend, first change the `full` fallback in `.github/workflows/verify.yml` to `frontend`. Turn off Dependabot submodule updates if it cannot read the private pin. Pull requests from forks may not receive the `WORKSPACE_PROFILE` Actions variable, so the variable alone is not enough. Run full checks separately in a trusted checkout with backend access. Never put a backend credential in public pull request jobs. For restricted developers, use the nonrecursive clone and frontend setup above.
