@@ -40,10 +40,10 @@ def outputs(repos):
     yield WORKSPACE / "AGENTS.md", generated(
         "Read `engineering-factory/START.md` and `engineering-factory/policies/workspace.md` first. "
         "The latter includes the product and design copy check. Read each target repository’s `ENGINEERING.md` before edits.\n"
-        "At the start of every session run `python3 engineering-factory/tools/drift` and follow "
+        "At the start of every session run `make status` and follow "
         "`engineering-factory/skills/workspace-sync/SKILL.md`. Never discard uncommitted changes to get in sync.\n"
-        "When this folder has a `DESIGN.md`, run Impeccable's `context` and `doctor` from here without `--target`, "
-        "even for a file in an app. The policy explains why.\n"
+        "Run Impeccable's `context` and `doctor` from here without `--target`, even for a file in an app. "
+        "The policy explains why.\n"
         + routing + "\n" + database
     )
     yield WORKSPACE / "CLAUDE.md", "@AGENTS.md\n"
@@ -78,8 +78,8 @@ def main():
     repos = list(checkouts(args.repos))
     if not repos:
         if args.write:
-            raise SystemExit("No adjacent Clip Insights checkout. Nothing written.")
-        print("Standalone factory. No adjacent app guides to check.")
+            raise SystemExit("No app is checked out here. Nothing written.")
+        print("No app is checked out here, so there are no guides to check.")
         return
     if ROOT.name != "engineering-factory":
         raise SystemExit("Install this checkout under the name engineering-factory")

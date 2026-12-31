@@ -97,4 +97,4 @@ Choose a playbook by goal. Open specialist skills only as needed.
 - [unslop](skills/unslop/SKILL.md) · Cut AI tells from any writing.
 - [what-did-i-get-done](skills/what-did-i-get-done/SKILL.md) · Summarize authored commits over a user-specified time period into a concise update
 - [why](skills/why/SKILL.md) · Use for 'why does X work this way', 'why we picked Y', design rationale, regressions, postmortems, or data-backed thresholds. Returns a cited read on decisions and tradeoffs. For runtime behavior, explain how instead.
-- [workspace-sync](skills/workspace-sync/SKILL.md) · Keep the workspace and its submodules in step with GitHub without losing anyone's work. Use at the start of a session, before starting a branch, after a pull request merges, or when a checkout is behind, detached or has unexpected changes.
+- [workspace-sync](skills/workspace-sync/SKILL.md) · Keep the workspace and the app repositories in step with GitHub without losing anyone's work. Use at the start of a session, before starting a branch, after a pull request merges, or when a checkout is behind, detached or has unexpected changes.

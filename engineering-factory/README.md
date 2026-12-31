@@ -4,17 +4,7 @@ The team shares engineering decisions and checks. Each developer picks their cod
 
 ## Set up a workspace
 
-Clone [the workspace](https://github.com/Clip-Insights/workspace) for a reproducible checkout. It pins this factory and the four apps as submodules.
-
-1. Clone `Clip-Insights/workspace` without `--recurse-submodules`, which would request every repository.
-2. From its root run `make setup`, or select a smaller profile that matches your GitHub access. For example, `make setup PROFILE=frontend DEPS=0` requests only the three clients and the factory, without dependencies. [Workspace rules](policies/workspace.md#parent-workspace) list the profiles, the other commands and the pull request order.
-
-Without the parent, set up a standalone workspace.
-
-1. Clone this repository as `engineering-factory` beside any of `backend`, `web-app`, `main-site` and `chrome-extension`.
-2. In this folder run `python3 tools/sync --write` to install the entry points and app guides. Use Python 3.10 or newer. Existing custom instructions block the update. Compare them with the corresponding template and preserve any local rules before moving the old file aside.
-
-Then start working in either layout.
+Follow the [workspace README](../README.md). It clones the apps beside this folder and installs their dependencies. Then start working.
 
 1. Open the directory that contains `engineering-factory` in your coding tool so it can read both the factory and the app. Start a new session. If you only have access to the app, its generated guide contains the minimum process and repo-specific safeguards. If an app revision has no `ENGINEERING.md`, the agent uses [the shared rules](policies/shared.md) and `policies/<repo>.md.in` from this factory.
 2. Ask your agent to read `engineering-factory/START.md` and explain which checks a folder rename requires. It should pick the web app, find the library tests and include both full verification and offline Playwright for library changes.
@@ -26,7 +16,7 @@ Then start working in either layout.
 | T3 Code | The selected agent uses its own discovery mechanism. Use native orchestration if available. |
 | Other assistants | Include the path to [START.md](START.md) in the request. |
 
-UI work also needs the current team copies of `PRODUCT.md` and `DESIGN.md`. These live outside the factory. The parent repository tracks both at its root. An app revision or standalone clone may lack the design guide. Obtain the approved copies before UI work and follow the workspace comparison procedure.
+UI work also needs the current team copies of `PRODUCT.md` and `DESIGN.md`. These live at the workspace root. An app revision may lack the design guide. Obtain the approved copies before UI work and follow the workspace comparison procedure.
 
 Use [setup-pstack](skills/setup-pstack/SKILL.md) for optional local role assignments in `.local/roles.md`. No subscription, specific model, global plugin or new API key is required by these files. Your tool's own requirements still apply.
 
@@ -57,9 +47,9 @@ Add the goal and diff. For a remote worker, replace local paths with the corresp
 1. Update the source above. Keep the role sheet and trial results local.
 2. Run `uv run --locked tools/validate.py --catalog` after changing routes or skill descriptions.
 3. Run `python3 tools/sync` to preview drift and `python3 tools/sync --write` to refresh installed guides. The generator checks checkout identity and refuses handwritten changes. Keep the Next.js managed block synchronized with the installed generator.
-4. Run `./scripts/verify` here and in every affected application. The factory validates its local schema subset, cross-file references and tests. It compares guides only for the apps that are checked out, so use the parent's `full` profile to check all four. Standalone CI has no apps to compare. Each app checks its generated headers for accidental edits. Only the factory can compare the full text with its source templates. Review generated changes with each app's owners.
+4. Run `./scripts/verify` here and in every affected application. The factory validates its local schema subset, cross-file references and tests. It compares guides only for the apps that are checked out, so clone all four to check them all. Workspace CI does that with each app's `main`. Each app checks its generated headers for accidental edits. Only the factory can compare the full text with its source templates. Review generated changes with each app's owners.
 
-For rollout, merge the factory first, then the matching app changes, then the parent pins. To roll back, restore the reviewed factory and guide revisions together. In the parent, revert the pull request that moved their pins. Personal agent preferences remain on the developer's machine.
+For rollout, merge the matching app changes first, then the workspace pull request with the new templates. Its CI compares the guides with each app's `main`. To roll back, revert the app and workspace changes together. Personal agent preferences remain on the developer's machine.
 
 ## Origin
 

@@ -49,7 +49,7 @@ class FactoryTests(unittest.TestCase):
         self.assertIn("Pin the behavior", out)
         self.assertNotIn("## Panel UI", out)
 
-    def test_partial_submodule_workspace(self):
+    def test_partial_workspace(self):
         with tempfile.TemporaryDirectory() as tmp:
             base = Path(tmp)
             factory = base / "engineering-factory"

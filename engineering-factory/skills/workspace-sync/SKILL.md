@@ -1,6 +1,6 @@
 ---
 name: workspace-sync
-description: "Keep the workspace and its submodules in step with GitHub without losing anyone's work. Use at the start of a session, before starting a branch, after a pull request merges, or when a checkout is behind, detached or has unexpected changes."
+description: "Keep the workspace and the app repositories in step with GitHub without losing anyone's work. Use at the start of a session, before starting a branch, after a pull request merges, or when a checkout is behind, detached or has unexpected changes."
 ---
 
 # Workspace sync
@@ -10,7 +10,7 @@ Run commands from the workspace root. `git -C web-app` runs Git inside `web-app/
 ## Start of every session
 
 ```sh
-python3 engineering-factory/tools/drift
+make status
 ```
 
 It fetches each checkout and prints what differs from GitHub, with the next command. It changes no files or branches. Other people and agents share these checkouts, so run a suggested command only on your own work or on a clean checkout that nobody is using.
@@ -19,14 +19,13 @@ It fetches each checkout and prints what differs from GitHub, with the next comm
 
 | Situation | Run |
 | --- | --- |
-| Bring a clean workspace up to date | `git pull --ff-only --no-recurse-submodules`<br>`make sync`<br>`make verify` |
-| Start work in an app | `git -C web-app fetch origin`<br>`git -C web-app switch -c <task-branch> origin/main` |
+| Get the newest version of everything | `make pull` |
+| Start work in an app | `git -C web-app fetch origin`<br>`git -C web-app switch --no-track -c <task-branch> origin/main` |
 | Your edits are not on a branch | `git -C web-app switch -c <task-branch>` |
 | Your branch is behind `main` | Commit first, then<br>`git -C web-app fetch origin`<br>`git -C web-app merge origin/main` |
-| Your pull request merged | `git -C web-app fetch origin`<br>`git -C web-app switch --detach origin/main`<br>`git -C web-app branch -d <task-branch>` |
-| Pins are older than the apps' `main` | Merge the open Dependabot pull request. Without one, use `make update` as described in [workspace rules](../../policies/workspace.md#parent-workspace). |
+| Your pull request merged | `git -C web-app switch main`<br>`make pull`<br>`git -C web-app branch -d <task-branch>` |
 
-`make sync` moves nothing if any selected checkout has uncommitted changes or is on a branch away from its pin. Treat that as information about someone's work, not as an obstacle to clear. A standalone checkout has no pins or `make` commands, so keep its `main` current with `git -C web-app merge --ff-only origin/main`.
+`make pull` moves only clean checkouts that are on `main` or on no branch. It leaves uncommitted changes, unpushed commits and task branches alone and says so. Treat that as information about someone's work, not as an obstacle to clear.
 
 ## Unexpected changes or deleted files
 
@@ -50,4 +49,4 @@ Assume they are someone's unfinished work.
 
 ## Never use these to get in sync
 
-`git reset --hard`, `git clean`, `git checkout -- .`, `git restore .`, `git switch --discard-changes`, `git submodule update --force`, `git submodule update --remote`, `git push --force` or `--no-verify`.
+`git reset --hard`, `git clean`, `git checkout -- .`, `git restore .`, `git switch --discard-changes`, `git push --force` or `--no-verify`.
