@@ -1,0 +1,157 @@
+# Failures the team has already hit. README.md in this folder explains the fields, proposals and review.
+backend-ignored-embeddings-package:
+  scope: [backend]
+  triggers:
+    tasks: []
+    paths: [.gitignore, .gcloudignore, Dockerfile, integrations, videos/services]
+  symptom: Chat kept answering, but only from the first 4,000 transcript characters, because the deployed code had no embeddings package.
+  failed_approach: Broad ignore patterns for generated data also matched source code. Chat caught the retrieval error, so successful requests hid the missing package.
+  remedy: Anchor ignore patterns to the data folder and re-include source packages. Never treat a chat answer as proof that retrieval works.
+  verification: Run git ls-files integrations/embeddings and ./scripts/test-backend integrations/test_embedding_providers.py. After a release, look for retrieval errors in the Cloud Run logs.
+  evidence:
+    - {repo: backend, commit: 2e97b14bef08f16848fa4f2f7208c8c11a0c79ee, path: docs/VALIDATION.md}
+    - {repo: backend, commit: 02bb4e08c172b4437d569ea02c1a44882f7c8258, path: scripts/factory/governance.json}
+  owner: zubayr-ahmad
+  lifecycle: {state: active}
+
+backend-output-limit-is-completion:
+  scope: [backend]
+  triggers:
+    tasks: []
+    paths: [integrations/llm, videos/services/chat.py, videos/views.py, contracts/chat]
+  symptom: An answer that reached the model's output limit disappeared in installed extensions and was not counted against the daily limit.
+  failed_approach: Treating the output-limit finish reason as a provider error. The error replaced the whole answer and skipped the usage record.
+  remedy: An output limit counts as completion once Django hands off all answer frames. Record usage before [DONE]. Do not charge for a premature provider EOF or a disconnect before completion.
+  verification: Run ./scripts/test-backend videos/test_chat_asgi.py and compare the behavior with the quota invariants document.
+  evidence:
+    - {repo: backend, commit: 156490102ccbf025a4b8829ae88f37eaf7526c58, path: docs/I1_QUOTA_BILLING_INVARIANTS.md}
+    - {repo: backend, commit: 156490102ccbf025a4b8829ae88f37eaf7526c58, path: videos/test_chat_asgi.py}
+  owner: zubayr-ahmad
+  lifecycle: {state: active}
+
+extension-legacy-database-version:
+  scope: [chrome-extension]
+  triggers:
+    tasks: []
+    paths: [src/core/storage, src/content]
+  symptom: After an extension update, the new panel waits on onblocked until the user reloads every old YouTube tab.
+  failed_approach: Raising the YouTubeNotesDatabase version to add a store or index. Content scripts from the old version keep their connections open.
+  remedy: Keep that database's name, version, stores, keys and indexes. Add only optional fields that every reader tolerates. Put new structure in ClipInsightsDB.
+  verification: Run ./scripts/verify and ./scripts/test-e2e-isolated. The migration tests must still load records from older releases.
+  evidence:
+    - {repo: chrome-extension, commit: 788e511267e985100dd1a37e0ce79684c5114a74, path: docs/adr/0001-indexeddb-schema-compatibility.md}
+  owner: anaswaleedtahir
+  lifecycle: {state: active}
+
+extension-storage-frame-is-reachable:
+  scope: [chrome-extension]
+  triggers:
+    tasks: []
+    paths: [src/storage-frame, src/core/storage, src/background, src/content, manifest.config.ts]
+  symptom: In the design test, a script on youtube.com could frame the extension's storage page, connect a port and get answers.
+  failed_approach: Relying on a web-accessible page being hidden. A dynamic URL alone is not enough either, because a page script can read it from the panel's DOM.
+  remedy: Keep use_dynamic_url on the frame, load it through chrome.runtime.getURL, and drop any port whose first message lacks the session nonce.
+  verification: Run the nonce tests in src/background/storageNonce.test.ts and src/core/storage/protocol.test.ts, then e2e/frame.spec.ts.
+  evidence:
+    - {repo: chrome-extension, commit: 788e511267e985100dd1a37e0ce79684c5114a74, path: docs/adr/0002-extension-origin-storage-frame.md}
+  owner: anaswaleedtahir
+  lifecycle: {state: active}
+
+extension-bucket-needs-host-permission:
+  scope: [chrome-extension]
+  triggers:
+    tasks: []
+    paths: [src/background/sync, manifest.config.ts]
+  symptom: Chrome blocked the service worker's uploads and downloads of screenshots, although the presigned URLs were valid.
+  failed_approach: Relying on CORS. Backblaze B2 answers chrome-extension origins with Access-Control-Allow-Origin null.
+  remedy: List the exact bucket endpoint in host_permissions, which exempts the worker from CORS. Keep content scripts on YouTube only. A new host triggers an update warning.
+  verification: Run the host permission cases in src/manifest.test.ts, including the hosts that must stay refused.
+  evidence:
+    - {repo: chrome-extension, commit: 98ce7bc4e0fc4d767fed009234afd82fd9e96e27, path: manifest.config.ts}
+    - {repo: chrome-extension, commit: 98ce7bc4e0fc4d767fed009234afd82fd9e96e27, path: src/manifest.test.ts}
+  owner: anaswaleedtahir
+  lifecycle: {state: active}
+
+web-app-signed-in-calls-use-auth-request:
+  scope: [web-app]
+  triggers:
+    tasks: []
+    paths: [src/services, src/context, src/hooks, src/pages]
+  symptom: Upgrade and other billing actions returned 401 once the five-minute access token expired, while the rest of the dashboard worked.
+  failed_approach: Calling fetch with the stored access token in one service. That path never refreshed the token.
+  remedy: Pass authRequest from useAuth() into the service function for every signed-in call. Keep refresh logic in AuthContext only.
+  verification: Run npm run lint and npx --no-install vitest run src/test/architecture.test.js src/context/AuthContext.test.jsx.
+  evidence:
+    - {repo: web-app, commit: afd11e24c2964ea66f616bc98976e2c62702c2e6, path: src/services/billingService.js}
+    - {repo: web-app, commit: 57b3589f5ba9aad9cf4f9b7f49ea6f9d175877eb, path: ENGINEERING.md}
+  owner: anaswaleedtahir
+  lifecycle: {state: active}
+
+main-site-inline-type-import:
+  scope: [main-site]
+  triggers:
+    tasks: []
+    paths: [lib, eslint.config.mjs]
+  symptom: A helper in lib/ that imports only types still loads generated site content when Node runs its test.
+  failed_approach: Writing import { type Post } from "#site/content". Node strip-types removes the name but keeps the import.
+  remedy: Write import type { Post } from "#site/content". Only lib/content-index.ts may import the content at runtime.
+  verification: Run npm run lint and node --experimental-strip-types --test lib/architecture.test.ts.
+  evidence:
+    - {repo: main-site, commit: c944b1fe2a0f8559dda4724eebb86b53c99cb7cf, path: lib/architecture.test.ts}
+  owner: zubayr-ahmad
+  lifecycle: {state: active}
+
+main-site-unavailable-prices:
+  scope: [main-site]
+  triggers:
+    tasks: []
+    paths: [lib/pricing.ts, app, components, content, contracts/http]
+  symptom: The plan service fails or returns malformed limits while the site renders its pricing.
+  failed_approach: Filling the gap with hard-coded or earlier prices, which can advertise a price or limit that no longer exists.
+  remedy: Show the unavailable state. The backend catalog is the only source of plan prices and limits, in copy as well as in code.
+  verification: Run node --experimental-strip-types --test lib/pricing.test.ts, then ./scripts/verify --only build for the rendered page.
+  evidence:
+    - {repo: main-site, commit: ebadd84007f8b99d50409f2b5bb189e8c79d04f8, path: lib/pricing.test.ts}
+    - {repo: main-site, commit: ebadd84007f8b99d50409f2b5bb189e8c79d04f8, path: ENGINEERING.md}
+  owner: anaswaleedtahir
+  lifecycle: {state: active}
+
+impeccable-runs-from-workspace-root:
+  scope: [web-app, main-site, chrome-extension]
+  triggers:
+    tasks: []
+    paths: [DESIGN.md, PRODUCT.md, app, components, src]
+  symptom: In the parent workspace, Impeccable reports missing DESIGN.md paths and a missing design hook for an app, although both exist.
+  failed_approach: Passing the app or file with --target, then running impeccable hooks off to clear the report. That also stops the root hook for the app.
+  remedy: Run impeccable context and impeccable doctor from the workspace root without --target. In a standalone checkout, expect the false report.
+  verification: Rerun impeccable doctor from the root and confirm that it finds the shared documents and the hook.
+  evidence:
+    - {repo: engineering-factory, commit: 3d0ad0ed92a18b0ca7bd148efbf8232371d8ac3a, path: engineering-factory/policies/workspace.md}
+  owner: anaswaleedtahir
+  lifecycle: {state: active}
+
+unexpected-changes-belong-to-someone:
+  scope: [shared]
+  triggers: {tasks: [], paths: []}
+  symptom: A shared checkout has edits or deleted files that you did not make, and a sync command refuses to run.
+  failed_approach: Resetting, cleaning or restoring the checkout to get in sync. People and agents share these checkouts, so that destroys unfinished work.
+  remedy: Inspect without changing anything, ask whose edits they are, and work in a separate checkout until you know.
+  verification: Compare git status --short before and after your work. Every change that you did not make must still be there.
+  evidence:
+    - {repo: engineering-factory, commit: 3d0ad0ed92a18b0ca7bd148efbf8232371d8ac3a, path: engineering-factory/skills/workspace-sync/SKILL.md}
+  owner: anaswaleedtahir
+  lifecycle: {state: active}
+
+git-hook-redirects-factory-tools:
+  scope: [engineering-factory]
+  triggers:
+    tasks: []
+    paths: [tools, tests, scripts]
+  symptom: A tool that runs Git in several checkouts reads or changes the wrong repository when a Git hook starts it.
+  failed_approach: Trusting git -C alone. A hook exports GIT_DIR and similar variables, which override the folder.
+  remedy: Clear Git hook variables before running Git in a different checkout, as the workspace command does.
+  verification: Run the tool with GIT_DIR set to an unrelated repository and confirm that the output does not change.
+  evidence:
+    - {repo: engineering-factory, commit: 3d0ad0ed92a18b0ca7bd148efbf8232371d8ac3a, path: scripts/workspace}
+  owner: anaswaleedtahir
+  lifecycle: {state: active}

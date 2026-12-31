@@ -44,8 +44,9 @@ blueprint:
       worker: foreman
       prompt: |
         Read START.md, identify the affected repositories and load their policies.
-        Select the most specific x-clip.routes playbook. Record the success condition,
-        approval boundaries, available reviewers and baseline working tree.
+        Select the most specific x-clip.routes playbook and the shared lessons for it.
+        Record the success condition, approval boundaries, available reviewers and
+        baseline working tree.
       outputs: Scope, chosen playbook, constraints and required checks
       to:
         - {stage: audit, when: The request is solely for review.}
@@ -59,7 +60,8 @@ blueprint:
       worker: planner
       prompt: |
         Identify the affected contract, reproduction or baseline. Sketch boundaries
-        before changing a shared API. Identify all actions requiring approval before execution.
+        before changing a shared API. Select the shared lessons again when the scope
+        changes. Identify all actions requiring approval before execution.
       outputs: Scoped steps, permissions, tests and a rollback path
       gates:
         permission:
@@ -126,5 +128,7 @@ blueprint:
       worker: foreman
       prompt: |
         Check evidence against the original goal. Report results, reviewer suggestions,
-        unresolved gates and assumptions. Never claim approval or successful checks without evidence.
+        unresolved gates and assumptions. Propose a lesson for a repeatable failure as
+        knowledge/README.md describes, and never activate one yourself. Never claim
+        approval or successful checks without evidence.
       to: end

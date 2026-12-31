@@ -43,4 +43,5 @@ The tests judge behavior only. Score the diff against `successCriteria` separate
 1. Choose a fixed bug and pin the commit before both the fix and its tests.
 2. Describe the symptom in the prompt, including any text or format the withheld tests require. Do not name the fix.
 3. Write tests that use the page like a person does, so a different correct fix also passes. List the ones that must fail first under `mustFailBefore`.
-4. Add the task to `suite.yaml`, then run `tools/replay prove <task>` and `python3 -m unittest discover -s tests`.
+4. Check that no [shared lesson](../knowledge/README.md) reveals the bug or its fix, because briefs include them.
+5. Add the task to `suite.yaml`, then run `tools/replay prove <task>` and `python3 -m unittest discover -s tests`.

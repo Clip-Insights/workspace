@@ -32,6 +32,8 @@ With [uv](https://docs.astral.sh/uv/) installed, generate a stage brief for a de
 uv run --locked tools/brief refactoring web-app --stage audit
 ```
 
+The brief includes the [shared lessons](knowledge/README.md) for that playbook and repository. Add `--path` for each file in scope to narrow them.
+
 Add the goal and diff. For a remote worker, replace local paths with the corresponding checkout paths and include the needed files. Never send private data or credentials. A reviewer who wrote the patch cannot count as independent.
 
 ## Change the process
@@ -40,6 +42,7 @@ Add the goal and diff. For a remote worker, replace local paths with the corresp
 | --- | --- |
 | `factory.yaml` and `playbooks/` | Route goals, assign workers and define transitions and gates |
 | `skills/` and `workers/` | Reusable procedures, engineering principles and roles |
+| [`knowledge/`](knowledge/README.md) | Reviewed lessons from past failures, selected by repository, task and path |
 | `policies/workspace.md` | Workspace layouts, cross-repository contracts, approvals and database rules |
 | `policies/shared.md` and `policies/<repo>.md.in` | Standalone workflow and app rules. Template links resolve in the target checkout. |
 | `scorers/` and [benchmarks](benchmarks/README.md) | Opt-in rubrics and repeatable local trials |

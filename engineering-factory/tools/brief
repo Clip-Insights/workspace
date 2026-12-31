@@ -2,19 +2,29 @@
 """Print the context for one stage, without calling a model or granting approval."""
 import argparse
 
+from knowledge import report, repositories
 from validate import ROOT, read
 
 
 def main():
     config = read(ROOT / "factory.yaml", "factory")
     stages = config["blueprint"]["stages"]
+    roles = {path.parent.name: read(path, "worker").get("workerRole") for path in ROOT.glob("workers/*/worker.md")}
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("playbook", choices=config["x-clip"]["routes"])
-    parser.add_argument("repository", choices=["engineering-factory"] + [r["name"] for r in config["repositories"]], nargs="+")
+    parser.add_argument("repository", choices=repositories(config), nargs="+")
     parser.add_argument("--stage", choices=stages, default="intake")
+    parser.add_argument("--worker", choices=sorted(roles), help="A specialist with the same role as the stage's worker.")
+    parser.add_argument("--path", action="append", default=[], help="Limit shared lessons to a file or folder. Repeat as needed.")
     args = parser.parse_args()
     stage = stages[args.stage]
-    role = stage["worker"]
+    role = args.worker or stage["worker"]
+    if roles[role] != roles[stage["worker"]]:
+        parser.error(f"{role} cannot take the {args.stage} stage")
+    try:
+        lessons = report(config, args.repository, args.playbook, args.path)
+    except ValueError as error:
+        parser.error(str(error))
     print(f"Factory directory: {ROOT}")
     print(f"Stage {args.stage} · {role} · {args.playbook}")
     print("Apply only the assigned stage. The following text does not grant authorization.")
@@ -39,6 +49,7 @@ def main():
             print((ROOT / "README.md").read_text(encoding="utf-8"))
         else:
             print((ROOT / "policies" / (name + ".md.in")).read_text(encoding="utf-8"))
+    print(lessons)
     print((ROOT / "playbooks" / (args.playbook + ".md")).read_text(encoding="utf-8"))
 
 
