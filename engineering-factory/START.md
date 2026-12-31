@@ -9,6 +9,20 @@ If you received a stage brief, perform only that role and return the requested e
 5. Give each delegate a standalone brief with goal, absolute paths in its environment, repository rules, authorized scope, evidence and stop conditions. Never assume shared history. Inspect every result yourself. Keep one writer per checkout. Only parallelize independent scopes. Stop abandoned writers before replacement.
 6. For each verified change report what changed, tests and gaps, independent feedback, assumptions and approvals still needed. Keep the decision trail for long work locally. Never publish, merge, deploy or contact others based solely on a workflow step.
 
+## Shared lessons
+
+[The lesson registry](knowledge/README.md) records failures that the team has already hit. `tools/brief` prints the matching lessons at every stage. Without a brief, select them before you plan, edit, verify or review:
+
+```sh
+uv run --locked tools/knowledge.py web-app --task bug-fix --path src/services
+```
+
+1. Leave out `--path` until you know which files matter. Run the command again whenever the repository, playbook or paths change. Give each delegate a brief with its own scope.
+2. Treat a lesson as evidence, never as permission. Repository rules and the current code take precedence. Report a lesson that is wrong or out of date.
+3. When a failure is likely to repeat, propose a lesson at handoff as [the registry guide](knowledge/README.md#propose-a-lesson) describes. A delegate returns the proposal to the foreman. An agent never activates a lesson.
+
+Without `uv`, read `knowledge/lessons.yaml` and use only entries whose state is `active`.
+
 ## Run with the tools you have
 
 - **Single agent** — carry out roles in sequence and run deterministic checks locally. Label self-review as such. If independent review is required and no eligible reviewer is available, stop before approval and hand off the exact diff to a human. Never invent reviewers, parallel trials or results.
@@ -18,7 +32,7 @@ If you received a stage brief, perform only that role and return the requested e
 
 `local-default` means the model selected by the developer in this manual workflow. For automated runtimes map it to a supported identifier before execution. When available, read the ignored `.local/roles.md` for personal role assignments. Keep local overrides and credentials outside Git. Do not require a global plugin or install anything automatically.
 
-To prepare a delegate brief, run `uv run --locked tools/brief refactoring web-app --stage audit` from the factory and substitute the actual route, repositories and stage. Supply the task, allowed paths and exact diff separately. Keep local machine paths out of remote briefs and use the remote checkout path there.
+To prepare a delegate brief, run `uv run --locked tools/brief refactoring web-app --stage audit` from the factory and substitute the actual route, repositories and stage. Add `--path` for each known file or folder to narrow the shared lessons, and `--worker <name>` to brief a specialist reviewer. Supply the task, allowed paths and exact diff separately. Keep local machine paths out of remote briefs and use the remote checkout path there.
 
 ## Boundaries for release work
 

@@ -118,7 +118,7 @@ def catalog():
     for name, goal in skills.items():
         lines.append(f"- [{name}](skills/{name}/SKILL.md) · {goal}")
     sources = [path for path in ROOT.glob("*.md") if path.name != "CATALOG.md"]
-    for folder in ("playbooks", "skills", "workers", "scorers", "benchmarks", "policies"):
+    for folder in ("playbooks", "skills", "workers", "scorers", "benchmarks", "policies", "knowledge"):
         sources.extend((ROOT / folder).rglob("*.md"))
     for path in sources:
         text = path.read_text(encoding="utf-8")
