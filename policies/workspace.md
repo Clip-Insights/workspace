@@ -62,6 +62,7 @@ Each push, pull request and merge still needs the user's authorization. Merging 
   done
   ```
 
+- **Impeccable:** in the parent, run `impeccable context` and `impeccable doctor` from the root without `--target`, even when the skill says to pass the file or app. The root has the shared documents and the design hook, which also checks edits inside the app repositories. With `--target`, Impeccable treats the app as a separate project and wrongly reports missing `DESIGN.md` paths and a missing hook. Do not run `impeccable hooks off` in an app to clear that report, because it also stops the root hook there. Commands that inspect files, such as `detect`, still take the app's paths. In a standalone checkout, run Impeccable inside the app. The same false reports can appear there.
 - **Web theme:** `main-site/app/theme.css` and `web-app/src/styles/theme.css` are also identical. Change both together.
 
 ## Tools
