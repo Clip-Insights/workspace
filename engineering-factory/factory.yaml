@@ -45,8 +45,8 @@ blueprint:
       prompt: |
         Read START.md, identify the affected repositories and load their policies.
         Select the most specific x-clip.routes playbook and the shared lessons for it.
-        Record the success condition, approval boundaries, available reviewers and
-        baseline working tree.
+        Record the success condition, approval boundaries, available reviewers,
+        baseline working tree and any opt-out from default delivery.
       outputs: Scope, chosen playbook, constraints and required checks
       to:
         - {stage: audit, when: The request is solely for review.}
@@ -59,7 +59,8 @@ blueprint:
     plan:
       worker: planner
       prompt: |
-        Identify the affected contract, reproduction or baseline. Sketch boundaries
+        Identify the affected contract, reproduction or baseline. Name the before and
+        after evidence that policies/shared.md requires. Sketch boundaries
         before changing a shared API. Select the shared lessons again when the scope
         changes. Identify all actions requiring approval before execution.
       outputs: Scoped steps, permissions, tests and a rollback path
@@ -77,22 +78,27 @@ blueprint:
       worker: implementer
       inputs: Approved scope, chosen playbook, baseline and any verified review findings
       prompt: |
-        Apply the implementation portion of the playbook. Stop at review or delivery,
+        Capture the before side of the evidence before the first edit, unless the brief
+        supplies it. Apply the implementation portion of the playbook. Stop at review or delivery,
         or before any new approval boundary. Keep unrelated work intact.
-      outputs: Diff, evidence and remaining concerns
+      outputs: Diff, before evidence and remaining concerns
       to:
         - {stage: plan, when: Scope or required permission changed.}
         - {stage: handoff, when: Blocked or an authorized operational task finished without code changes.}
         - {stage: verify, when: A candidate change exists.}
     verify:
       worker: verifier
-      prompt: Inspect the actual diff and behavior, run every required check and record failures.
+      prompt: |
+        Inspect the actual diff and behavior, run every required check and record failures.
+        Capture the after side of the evidence the same way as the before side. Record a
+        missing side as a gap.
+      outputs: Check results, before and after evidence, and gaps
       to:
         - {stage: handoff, when: A required check cannot run or repeated failures need human input.}
         - {stage: implement, when: A check exposed a correctable defect.}
         - {stage: audit, when: Independent review is required or requested.}
-        - {stage: deliver, when: Checks pass and review is optional and delivery was requested.}
-        - {stage: handoff, when: Checks pass and review is optional.}
+        - {stage: deliver, when: "Checks pass, review is optional, and default delivery applies or an action was requested."}
+        - {stage: handoff, when: "Checks pass, review is optional, and there is nothing to deliver or the user opted out."}
     audit:
       worker: reviewer
       prompt: Read the diff independently. Report actionable findings with evidence without editing.
@@ -103,31 +109,33 @@ blueprint:
           outputs: Approved, changes requested, or declined.
       to:
         - {stage: handoff, when: "Review only, review unavailable, or declined."}
-        - {stage: deliver, when: Review approved this verified revision and delivery was requested.}
-        - {stage: handoff, when: No changes required.}
+        - {stage: deliver, when: "Review left no blocker on this verified diff, and default delivery applies or an action was requested."}
+        - {stage: handoff, when: "No changes required, and there is nothing to deliver or the user opted out."}
         - {stage: implement, when: Confirmed defects are within the authorized implementation scope.}
     deliver:
       worker: foreman
-      inputs: Exact verified revision, target, check results, review evidence and requested action
+      inputs: Exact verified diff or revision, target, check results, review, before and after evidence, and any requested action
       prompt: |
-        Prepare the requested operation only. Before execution resolve the permission gate.
-        Recheck the current revision, target and required approvals against the evidence.
-        If they changed, stop without executing and return to verification. Never infer
-        permission to merge or deploy from permission to publish a branch or open a PR.
-        Execute only an explicitly authorized action and verify the outcome.
+        Recheck the current diff, branch, target and required approvals against the evidence.
+        If they changed, stop without executing and return to verification. Commit and push
+        the task branch if every condition of Default delivery in policies/shared.md holds.
+        Any other action needs explicit authorization, so resolve the gate first. Never
+        infer permission to open a PR from a push, or to merge or deploy from either.
+        Verify the outcome, including the pushed commit on the remote.
       gates:
         authorization:
-          when: Explicit approval for this exact action and target is missing.
+          when: The action goes beyond default delivery and lacks explicit approval for this exact target.
           prompt: Request approval from the user and any required release approvers before execution.
           outputs: Approved for this action, declined, or revise.
       to:
-        - {stage: handoff, when: "Permission denied, withdrawn or unresolved."}
+        - {stage: handoff, when: "Permission denied, withdrawn or unresolved, or a default delivery condition fails."}
         - {stage: verify, when: The revision or target changed before execution.}
         - {stage: handoff, when: Completed or blocked.}
     handoff:
       worker: foreman
       prompt: |
-        Check evidence against the original goal. Report results, reviewer suggestions,
+        Check evidence against the original goal. Report results, before and after evidence
+        with its gaps, what was committed and pushed or why not, reviewer suggestions,
         unresolved gates and assumptions. Propose a lesson for a repeatable failure as
         knowledge/README.md describes, and never activate one yourself. Never claim
         approval or successful checks without evidence.

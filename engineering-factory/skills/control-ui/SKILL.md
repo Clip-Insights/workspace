@@ -81,7 +81,7 @@ Replace `<app-root-selector>` with a stable marker from the current repo, such a
 3. Perform exactly one structural action: click, type, keypress, drag, scroll, navigate, or resize.
 4. Capture a fresh snapshot/screenshot.
 5. Verify the expected state change.
-6. Save artifacts for before/after comparisons when the user asked for proof.
+6. For a visible change, save the same capture before and after it, as [the evidence rules](../../policies/shared.md#before-and-after-evidence) describe. Use screenshots for static appearance and video for motion, navigation and flows. In Playwright, pass `recordVideo: { dir }` to `browser.newContext()` and close the context to write the file.
 
 ## CDP Capabilities
 

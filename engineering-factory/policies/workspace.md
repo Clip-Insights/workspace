@@ -32,13 +32,13 @@ Run these from the root. [Workspace sync](../skills/workspace-sync/SKILL.md) has
 - **App changes.** Merge the pull request in the app's repository. The workspace needs no change.
 - **Shared changes.** A change to a policy template, `PRODUCT.md` or `DESIGN.md` touches the apps and the workspace. Merge the app pull requests first. Workspace CI compares its files with each app's `main`, so other workspace pull requests fail until the workspace one merges too.
 
-Each push, pull request and merge still needs the user's authorization. Merging an app's pull request can deploy it. A merge to the backend's `main` starts a deployment, so follow that repository's release approvals first.
+Commits and normal pushes of a task branch follow [Default delivery](shared.md#default-delivery). Each pull request and merge still needs the user's authorization. Merging an app's pull request can deploy it. A merge to the backend's `main` starts a deployment, so follow that repository's release approvals first.
 
 ## Boundaries
 
-- **Always:** run `./scripts/verify` in each repo you changed, and `make verify` for workspace changes, before calling the work done. Report a check that could not run.
+- **Always:** run `./scripts/verify` in each repo you changed, and `make verify` for workspace changes, before calling the work done. Report a check that could not run. Show [before and after evidence](shared.md#before-and-after-evidence) in the handoff and the pull request.
 - **Ask first:** any database command whose resolved host is not local, releases and deploys (each repo's `ENGINEERING.md` names the approvers), and changes to canonical URLs or redirects on `main-site`.
-- **Never:** run plain `pytest` or `manage.py test`, write through `psql`, skip Git hooks with `--no-verify`, or put secrets or `.env` contents in a commit, brief or reply.
+- **Never:** run plain `pytest` or `manage.py test`, write through `psql`, skip Git hooks with `--no-verify`, or put secrets or `.env` contents in a commit, brief, capture or reply.
 
 ## Changes that span repos
 

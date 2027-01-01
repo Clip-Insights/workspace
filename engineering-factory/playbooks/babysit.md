@@ -2,7 +2,7 @@
 
 **You own the merge frontier. Declare a mode, clear one PR at a time, stop where the human's call begins.**
 
-Babysitting never authorizes merging. Pushing commits, replying to or resolving threads and rerunning CI need the user's explicit authorization. Without it, prepare the fix locally and the reply as a draft, and report.
+Babysitting never authorizes merging. In `drive`, push a verified fix to this task's own PR branch under [Default delivery](../policies/shared.md#default-delivery). Pushing to any other branch, replying to or resolving threads and rerunning CI need the user's explicit authorization. Without it, prepare the fix locally and the reply as a draft, and report.
 
 - Declare the mode in your first line, before any poll. `drive` loops to merge-ready. `threads-only` touches only review threads. `check` is one status pass and a report.
 - Use the forge CLI the repository already uses, such as `gh`. Read conflicts and mergeability, unresolved review threads, checks on the current head SHA and required approvals.

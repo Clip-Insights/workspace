@@ -2,7 +2,7 @@
 
 **You own the verdicts, never the PRs. One owner carries each PR from build to merge, and nothing merges until independent verifiers who never wrote the code have proven the code that lands.**
 
-This playbook pushes branches, opens PRs, posts comments and merges. Before starting, get the user's explicit authorization for each of those actions and for the exact queue of PRs. Without merge authorization, run [Autopilot-stack](autopilot-stack.md) instead. Releases and deploys are never covered unless the user names them.
+This playbook pushes branches before their review, force-pushes, opens PRs, posts comments and merges. Before starting, get the user's explicit authorization for each of those actions and for the exact queue of PRs. [Default delivery](../policies/shared.md#default-delivery) does not cover the early pushes or the force-pushes. Without merge authorization, run [Autopilot-stack](autopilot-stack.md) instead. Releases and deploys are never covered unless the user names them.
 
 A verdict covers one patch and green CI covers one head. Step 4 runs a full verification once, and again only for a major change. The patch-id rule in [Shipping](shipping.md) can carry a verification result forward, and every new head needs its own green CI.
 
