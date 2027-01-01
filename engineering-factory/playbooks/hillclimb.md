@@ -12,11 +12,11 @@ The core discipline is one change, one measurement, keep or revert. Never stack 
    - Give the change a tight scope, to a worker if available, and review the diff (`skills/principle-guard-the-context-window/SKILL.md`). Several independent hypotheses may run in parallel, each in its own worktree. Without parallelism, run them one at a time.
    - Measure before and after with the frozen harness and run the regression gate. Do not let parallel runs contend for the machine while measuring.
    - Accept only when the metric moves past noise and the gate stays green. Otherwise revert the change in full.
-   - Make one commit per accepted fix, staging only the files you changed (`git add <files>`, never `-A`). Log the row either way.
+   - Make one local commit per accepted fix, staging only the files you changed (`git add <files>`, never `-A`). Log the row either way.
 
    Each iteration ends in a check before the next begins. If the run is unattended, borrow only the wake mechanism from [Autonomous run](autonomous-run.md), not its stop rule.
 6. Push past the first plateau. After several rejects in a row, change category, combine near-misses, reread the source or try something more radical before concluding the hill is climbed. Correctness and simplicity outrank the number. Revert a win that breaks behavior and keep a simplification that holds the number (`skills/principle-laziness-protocol/SKILL.md`).
 7. Stop when the predicate is met, or when the remaining ideas are marginal and not worth their cost. Do not relax the predicate, and do not quit while cheap untried hypotheses remain. If stuck, say so instead of spinning.
-8. Get an independent read-only review after verification and report the suggestions. If no independent reviewer is available, hand the diff to a human and leave approval pending. For an explicitly requested PR, follow [Opening a PR](opening-a-pr.md) with the accepted commits stacked in the order they landed.
+8. Get an independent read-only review after verification and report the suggestions. If no independent reviewer is available, hand the diff to a human and leave approval pending. Push only after the review, under [Default delivery](../policies/shared.md#default-delivery). Present the baseline and final measurements as [before and after evidence](../policies/shared.md#before-and-after-evidence). For an explicitly requested PR, follow [Opening a PR](opening-a-pr.md) with the accepted commits stacked in the order they landed.
 
 **Reply.** Give the metric and target, baseline to final with percent delta, iterations run (kept and reverted), each accepted fix on one line, the `decision.tsv` path and the best idea you would try next.

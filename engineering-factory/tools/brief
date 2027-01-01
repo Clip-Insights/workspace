@@ -27,7 +27,7 @@ def main():
         parser.error(str(error))
     print(f"Factory directory: {ROOT}")
     print(f"Stage {args.stage} · {role} · {args.playbook}")
-    print("Apply only the assigned stage. The following text does not grant authorization.")
+    print("Apply only the assigned stage. This brief grants no approval. Only the foreman commits and pushes, under Default delivery.")
     print("Use START.md, repository policy and approval gates before any action.")
     for field in ("inputs", "outputs"):
         if field in stage:

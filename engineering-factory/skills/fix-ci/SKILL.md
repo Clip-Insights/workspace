@@ -15,7 +15,7 @@ Branch or PR CI is failing and needs a fast, iterative path to green checks.
 2. Inspect failed jobs and extract the first actionable error. Use the CI service's job logs when available; otherwise use the check link to identify the failing command or service.
 3. Apply the smallest safe fix.
 4. Run the failing command locally to confirm the fix.
-5. Ask before pushing, unless the user already authorized pushes. After a push, re-check the whole check set and repeat until green.
+5. If the branch belongs to this task, push the verified fix under [Default delivery](../../policies/shared.md#default-delivery). Otherwise ask before pushing. After a push, re-check the whole check set and repeat until green.
 
 ## Guardrails
 

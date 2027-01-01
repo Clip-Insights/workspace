@@ -69,6 +69,37 @@ def validate_graph(graph, workers):
     require(set(stages) <= done & seen, "A stage is unreachable or cannot reach end")
 
 
+def validate_delivery(graph):
+    """Delivery runs by default, so only checked work may reach it and only the foreman may act."""
+    stages = graph["stages"]
+    deliver = stages["deliver"]
+    require(deliver["worker"] == graph["worker"], "Only the foreman may deliver")
+    require("authorization" in deliver.get("gates", {}), "Delivery needs an authorization gate")
+    sources = {key for key, stage in stages.items() if not isinstance(stage["to"], str)
+               and any(edge["stage"] == "deliver" for edge in stage["to"])}
+    sources |= {key for key, stage in stages.items() if stage["to"] == "deliver"}
+    require(sources == {"verify", "audit"}, "Only verify and audit may lead to delivery")
+
+
+def headings(text):
+    """GitHub's anchors for the headings of a document."""
+    return {re.sub(r"[^\w\- ]", "", title.lower()).replace(" ", "-")
+            for title in re.findall(r"^#+ (.+?)\s*$", text, re.MULTILINE)}
+
+
+def check_links(path):
+    text = path.read_text(encoding="utf-8")
+    for target, anchor in re.findall(r"\]\(([^\s)#]*)(?:#([^\s)]+))?", text):
+        if target.startswith(("https:", "http:")):
+            continue
+        linked = path.parent / target if target else path
+        require(linked.exists(), f"Broken link {target} in {path}")
+        if anchor:
+            require(anchor in headings(linked.read_text(encoding="utf-8")), f"Broken anchor {target}#{anchor} in {path}")
+    for target in re.findall(r"`((?:skills|workers|playbooks)/[\w/-]+\.md)`", text):
+        require((ROOT / target).is_file(), f"Missing dependency {target} in {path}")
+
+
 def catalog():
     factory = read(ROOT / "factory.yaml", "factory")
     workers = {}
@@ -78,6 +109,7 @@ def catalog():
         workers[path.parent.name] = worker.get("workerRole")
     graph = factory["blueprint"]
     validate_graph(graph, workers)
+    validate_delivery(graph)
     routes = factory["x-clip"]["routes"]
     require(set(routes) == {p.stem for p in ROOT.glob("playbooks/*.md")}, "Playbook routing drift")
     require({p.name[:-6] for p in ROOT.glob("policies/*.md.in")} ==
@@ -121,12 +153,7 @@ def catalog():
     for folder in ("playbooks", "skills", "workers", "scorers", "benchmarks", "policies", "knowledge"):
         sources.extend((ROOT / folder).rglob("*.md"))
     for path in sources:
-        text = path.read_text(encoding="utf-8")
-        for target in re.findall(r"\]\(([^\s)#]+)", text):
-            if not target.startswith(("https:", "http:")):
-                require((path.parent / target).exists(), f"Broken link {target} in {path}")
-        for target in re.findall(r"`((?:skills|workers|playbooks)/[\w/-]+\.md)`", text):
-            require((ROOT / target).is_file(), f"Missing dependency {target} in {path}")
+        check_links(path)
     return "\n".join(lines) + "\n"
 
 

@@ -22,7 +22,7 @@ Use [setup-pstack](skills/setup-pstack/SKILL.md) for optional local role assignm
 
 ## Run a task
 
-Give your agent the desired outcome. For example, ask it to refactor the library hook while preserving folder names returned by the server. The foreman chooses the playbook, captures the behavior, verifies the patch and gets an independent review. A single-agent session can do the implementation and checks, then prepare a review brief for another person.
+Give your agent the desired outcome. For example, ask it to refactor the library hook while preserving folder names returned by the server. The foreman chooses the playbook, captures the behavior, verifies the patch, gets an independent review, then commits and pushes the task branch. Say "keep it local" to skip that. The report shows [before and after evidence](policies/shared.md#before-and-after-evidence). Pull requests, merges and releases still wait for your request. A single-agent session can do the implementation and checks, then prepare a review brief for another person.
 
 The agent interprets the [Open Factory blueprint](factory.yaml). These files do not run a daemon, intercept tools, launch providers or enforce permissions. Keep branch protections, repository checks and human approvals in place. The `local-default` model alias is for this manual workflow. Map it in an external runtime before use. The public 0.2.0 format differs from Warp's hosted format.
 
